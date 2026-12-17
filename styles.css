@@ -329,3 +329,111 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 .auth-forgot { align-self: center; }
 
 @media (prefers-reduced-motion: reduce) { .ring-prog, .bar-fill { transition: none; } }
+
+/* ── Atrium: the statue header, the pull-up card, the laurel and the morning screen ── */
+.atrium-hero {
+  position: relative; overflow: hidden; background: #000; height: 300px; border-radius: var(--radius-lg);
+  display: flex; flex-direction: column; justify-content: flex-end;
+}
+.atrium-hero img {
+  position: absolute; top: 0; bottom: 0; right: 0; height: 100%; width: 56%;
+  object-fit: cover; object-position: var(--fx, 50%) var(--fy, 30%);
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 45%); mask-image: linear-gradient(90deg, transparent 0%, #000 45%);
+  animation: heroIn 1.2s cubic-bezier(0.2, 0, 0.2, 1) both;
+}
+.atrium-hero::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(90deg, #0B0C0E 0%, rgba(11,12,14,.6) 45%, rgba(11,12,14,0) 70%), linear-gradient(180deg, transparent 60%, rgba(11,12,14,.6));
+}
+.hero-text { position: relative; z-index: 1; padding: 0 28px 26px; }
+.hero-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.hero-row .week-nav { flex-shrink: 0; display: flex; align-items: center; gap: 8px; }
+.hero-row .icon-btn { width: 36px; height: 36px; background: rgba(21,23,26,.7); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.hero-row .pill-btn { background: rgba(21,23,26,.7); }
+.hero-eyebrow { font-size: 11px; font-weight: 600; letter-spacing: .18em; text-transform: uppercase; color: var(--accent); display: flex; align-items: center; gap: 6px; }
+.hero-eyebrow svg { width: 15px; height: 15px; }
+.atrium-hero.sweep .hero-eyebrow { color: #D9B66F; }
+.hero-quote { font-family: var(--ff-serif); font-style: italic; font-weight: 500; font-size: 32px; line-height: 1.22; margin-top: 8px; max-width: 18em; text-shadow: 0 1px 16px rgba(0,0,0,.85); animation: quoteIn 1s .25s cubic-bezier(0.2, 0, 0.2, 1) both; }
+.hero-author { font-size: 10.5px; letter-spacing: .22em; text-transform: uppercase; color: #9A9DA3; margin-top: 8px; animation: quoteIn 1s .35s cubic-bezier(0.2, 0, 0.2, 1) both; }
+@keyframes heroIn { from { transform: scale(1.06); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes quoteIn { from { transform: translateY(8px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* On wide screens the card is just the page */
+.atrium-card { display: contents; }
+
+/* Progress card: an orange wash, no summary line */
+.ring-card.ring-main { background: linear-gradient(115deg, rgba(224,138,69,.16), rgba(21,23,26,.92) 55%); border: 1px solid rgba(224,138,69,.22); }
+.ring-prog { transition: stroke-dashoffset 1s cubic-bezier(0.2, 0, 0.2, 1); }
+
+/* Ticking a task: a short press and an orange flash */
+.task.just-done { animation: carve .6s ease; }
+@keyframes carve { 0% { transform: scale(1); } 30% { transform: scale(.97); background: rgba(224,138,69,.18); } 100% { transform: none; } }
+
+/* Empty lists read like a line of verse */
+.empty { font-family: var(--ff-serif); font-style: italic; font-size: 17px; }
+
+/* Phone: the statue and quote stay still; the tasks sit on a card you pull up over them.
+   The header is see-through until the card reaches it. */
+@media (max-width: 899px) {
+  .atrium-on { --hero-h: calc(340px + var(--header-h) + env(safe-area-inset-top, 0px)); --lip: 28px; }
+  .atrium-on .app-main { padding: 0 20px; }
+  .atrium-hero { position: fixed; top: 0; left: 0; right: 0; z-index: 0; height: var(--hero-h); border-radius: 0; }
+  .atrium-hero img { width: 100%; -webkit-mask-image: none; mask-image: none; transform: scale(calc(1 + var(--cover, 0) * .06)); transform-origin: 50% 30%; }
+  .atrium-hero::after { background: linear-gradient(180deg, rgba(11,12,14,.6) 0%, rgba(11,12,14,0) 24%, rgba(11,12,14,.15) 50%, rgba(11,12,14,.6) 80%, rgba(11,12,14,.72) 100%); }
+  .hero-text { padding: 0 20px calc(var(--lip) + 22px); opacity: calc(1 - var(--cover, 0) * 1.4); transform: translateY(calc(var(--cover, 0) * -24px)); }
+  .hero-quote { font-size: 25px; }
+  .atrium-card {
+    display: flex; flex-direction: column; gap: 20px;
+    position: relative; z-index: 1;
+    margin: calc(var(--hero-h) - var(--lip)) -20px 0;
+    padding: 26px 20px calc(var(--nav-h) + env(safe-area-inset-bottom, 0px) + 28px);
+    min-height: calc(100vh - var(--header-h));
+    background: var(--bg-base);
+    border-radius: 28px 28px 0 0;
+    border-top: 1px solid rgba(255,255,255,.07);
+    box-shadow: 0 -18px 40px rgba(0,0,0,.55);
+  }
+  /* A small handle so the card reads as something you can pull */
+  .atrium-card::before { content: ""; position: absolute; top: 9px; left: 50%; width: 38px; height: 4px; margin-left: -19px; border-radius: 2px; background: rgba(255,255,255,.16); }
+  .atrium-on .app-header { background: transparent; border-bottom-color: transparent; transition: background .3s, border-color .3s; }
+  .atrium-on.scrolled .app-header { background: rgba(11,12,14,.94); border-bottom-color: var(--border); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+  /* A slimmer progress card, so the list starts higher */
+  .ring-card.ring-main { padding: 14px 16px; gap: 16px; }
+  .ring-card.ring-main .ring { width: 76px; height: 76px; }
+  .ring-card.ring-main .ring-pct { font-size: 24px; }
+  .ring-card.ring-main .ring-sub { display: none; }
+}
+
+/* Clean sweep: a laurel, briefly */
+.laurel-burst { position: fixed; inset: 0; z-index: 900; display: grid; place-items: center; pointer-events: none;
+  background: radial-gradient(circle at 50% 50%, rgba(11,12,14,.7), rgba(11,12,14,0) 60%); animation: burstFade 2.2s ease both; }
+.burst-inner { position: relative; width: 220px; height: 220px; animation: burst 2.2s cubic-bezier(0.2, 0, 0.2, 1) both; }
+.burst-inner svg { position: absolute; inset: 0; filter: drop-shadow(0 8px 30px rgba(0,0,0,.6)); }
+.burst-text { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; font-family: var(--ff-display); font-weight: 700; font-size: 30px; line-height: 1; letter-spacing: .08em; text-transform: uppercase; color: #F1E7D4; }
+@keyframes burstFade { 0% { opacity: 0; } 15% { opacity: 1; } 75% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes burst { 0% { transform: scale(.7) rotate(-8deg); } 30% { transform: scale(1.03) rotate(0); } 100% { transform: scale(1.1); } }
+
+/* Morning screen: once a day, before the list */
+.atrium-welcome { position: fixed; inset: 0; z-index: 800; background: #0B0C0E; overflow: hidden; transition: opacity .7s cubic-bezier(0.4, 0, 0.2, 1); }
+.atrium-welcome img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: var(--fx, 50%) var(--fy, 30%); transition: transform .9s cubic-bezier(0.4, 0, 0.2, 1); }
+.atrium-welcome::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(11,12,14,.8) 0%, rgba(11,12,14,.45) 30%, rgba(11,12,14,.4) 45%, rgba(11,12,14,.85) 66%, #0B0C0E 88%); }
+.atrium-welcome .inner { position: relative; z-index: 1; height: 100%; display: flex; flex-direction: column; align-items: center; max-width: 520px; margin: 0 auto; text-align: center;
+  padding: calc(env(safe-area-inset-top, 0px) + 56px) 28px calc(env(safe-area-inset-bottom, 0px) + 40px); }
+.atrium-welcome .mark { font-family: var(--ff-display); font-weight: 700; font-size: 14px; letter-spacing: .32em; text-transform: uppercase; color: #C9C7C1; }
+.atrium-welcome .q { font-family: var(--ff-serif); font-style: italic; font-weight: 500; font-size: 28px; line-height: 1.28; margin-top: 30px; text-shadow: 0 1px 14px rgba(0,0,0,.7); }
+.atrium-welcome .a { margin-top: 14px; font-size: 11px; letter-spacing: .2em; text-transform: uppercase; color: var(--accent); }
+.atrium-welcome .plan { margin-top: auto; width: 100%; background: rgba(21,23,26,.78); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); border: 1px solid var(--border-light); border-radius: 18px; padding: 16px; text-align: left; }
+.atrium-welcome .plan .eyebrow { margin-bottom: 8px; }
+.atrium-welcome .plan ul { margin: 0; padding: 0; }
+.atrium-welcome .plan li { list-style: none; display: flex; gap: 10px; align-items: center; padding: 6px 0; font-size: 15px; }
+.atrium-welcome .plan li::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); flex-shrink: 0; }
+.atrium-welcome .plan li.more { color: var(--text-muted); }
+.atrium-welcome .plan li.more::before { background: transparent; }
+.atrium-welcome .go { margin-top: 16px; width: 100%; background: var(--accent); color: var(--on-accent); border-radius: 14px; padding: 16px; font-family: var(--ff-display); font-weight: 700; font-size: 22px; letter-spacing: .06em; text-transform: uppercase; }
+.atrium-welcome .date { margin-top: 14px; font-size: 11px; letter-spacing: .16em; text-transform: uppercase; color: #9A9DA3; }
+.atrium-welcome.leaving { opacity: 0; pointer-events: none; }
+.atrium-welcome.leaving img { transform: scale(1.06); }
+
+@media (prefers-reduced-motion: reduce) {
+  .atrium-hero img, .hero-quote, .hero-author, .burst-inner, .laurel-burst, .task.just-done { animation: none; }
+}

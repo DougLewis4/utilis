@@ -291,6 +291,8 @@ function toggleTask(id) {
   const t = state.tasks.find(x => x.id === id);
   if (!t) return;
   const change = { done: !t.done, doneAt: t.done ? null : serverTimestamp() };
+  state.justDone = t.done ? null : id;               // a short pulse when it redraws as done
+  setTimeout(() => { if (state.justDone === id) state.justDone = null; }, 700);
   if (t.link) {
     change.autoDone = false;                          // by hand from now on
     change.autoOff = t.done && !!progressOf(t)?.met;  // unticked although met: don't re-tick it
@@ -420,6 +422,155 @@ const ICON_FIRMA = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" s
 const ICON_LEFT ='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>';
 const ICON_RIGHT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
 
+// ── Atrium: Firma's statues and a daily line behind the Tasks screen ───────
+// fx/fy frame each statue so its figure stays in view when the picture is cropped
+const STATUES = [
+  { src: "images/statue-columns.webp", fx: "50%", fy: "52%" },
+  { src: "images/statue-rope.webp",    fx: "62%", fy: "8%" },
+  { src: "images/statue-stone.webp",   fx: "50%", fy: "20%" },
+  { src: "images/statue-boulder.webp", fx: "45%", fy: "30%" },
+  { src: "images/statue-runner.webp",  fx: "62%", fy: "34%" }
+];
+// On time and work; one a day
+const QUOTES = [
+  { text: "While we are postponing, life speeds by.", author: "Seneca" },
+  { text: "It is not that we have a short time to live, but that we waste a lot of it.", author: "Seneca" },
+  { text: "Begin at once to live, and count each separate day as a separate life.", author: "Seneca" },
+  { text: "If a man knows not to which port he sails, no wind is favorable.", author: "Seneca" },
+  { text: "Well-being is realized by small steps, but is truly no small thing.", author: "Zeno" },
+  { text: "Confine yourself to the present.", author: "Marcus Aurelius" },
+  { text: "First say to yourself what you would be; then do what you have to do.", author: "Epictetus" }
+];
+const SWEEP_QUOTE = { text: "No great thing is created suddenly.", author: "Epictetus" };   // every task of the day done
+const EMPTY_QUOTE = { text: "First say to yourself what you would be; then do what you have to do.", author: "Epictetus" };  // nothing planned
+// Days since 1970 in local time; Utilis starts two statues along from Firma so the apps differ on the same day
+const dayNumber = () => Math.floor((Date.now() - new Date().getTimezoneOffset() * 60000) / 86400000);
+const statueOfDay = () => STATUES[(dayNumber() + 2) % STATUES.length];
+const quoteOfDay = () => QUOTES[dayNumber() % QUOTES.length];
+const ICON_LAUREL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M12 20c-4-1-7-4.5-7-9.5M12 20c4-1 7-4.5 7-9.5M5.5 14.5l-2 .5M6.5 11l-2-.5M8 17.5l-1.5 1.5M18.5 14.5l2 .5M17.5 11l2-.5M16 17.5l1.5 1.5"/></svg>';
+
+// The statue header is kept between redraws (only its words change), so the picture never flickers
+let heroEl = null, heroKey = "", lastSweep = null;
+function updateHero(dayList) {
+  const statue = statueOfDay();
+  if (!heroEl || heroEl.dataset.src !== statue.src) {
+    heroEl = document.createElement("section");
+    heroEl.className = "atrium-hero";
+    heroEl.dataset.src = statue.src;
+    heroEl.style.setProperty("--fx", statue.fx); heroEl.style.setProperty("--fy", statue.fy);
+    heroEl.innerHTML = '<img src="' + statue.src + '" alt="">' +
+      '<div class="hero-text"><div class="hero-row"><h1 class="hero-eyebrow"></h1><div class="week-nav"></div></div>' +
+      '<p class="hero-quote"></p><div class="hero-author"></div></div>';
+    heroKey = "";
+  }
+  const total = dayList.length, sweep = !state.loading && total > 0 && dayList.every(t => t.done);
+  const empty = !state.loading && total === 0;
+  const q = sweep ? SWEEP_QUOTE : empty ? EMPTY_QUOTE : quoteOfDay();
+  const dayName = DAY_NAMES[isToday(state.dayIdx) ? todayIndex() : state.dayIdx];
+  const eyebrow = sweep ? ICON_LAUREL + "A clean sweep" : esc(dayName) + " · " + weekRange(state.weekStart);
+  const key = eyebrow + q.text;
+  if (key !== heroKey) {
+    heroKey = key;
+    heroEl.classList.toggle("sweep", sweep);
+    heroEl.querySelector(".hero-eyebrow").innerHTML = eyebrow;
+    // Re-adding the quote replays its fade-in
+    const quote = heroEl.querySelector(".hero-quote"), author = heroEl.querySelector(".hero-author");
+    quote.textContent = "“" + q.text + "”"; author.textContent = q.author;
+    [quote, author].forEach(el => { el.style.animation = "none"; void el.offsetWidth; el.style.animation = ""; });
+  }
+  heroEl.querySelector(".week-nav").innerHTML =
+    (isThisWeek() ? "" : '<button class="pill-btn" data-act="thisWeek">This week</button>') +
+    '<button class="icon-btn" data-act="prevWeek" aria-label="Previous week">' + ICON_LEFT + '</button>' +
+    '<button class="icon-btn" data-act="nextWeek" aria-label="Next week">' + ICON_RIGHT + '</button>';
+
+  // A laurel when the day's last task is ticked (not when opening a finished day)
+  if (!state.loading) {
+    const where = ymd(state.weekStart) + state.dayIdx;
+    if (lastSweep && lastSweep.where === where && !lastSweep.sweep && sweep) laurelBurst();
+    lastSweep = { where, sweep };
+  }
+}
+
+// A laurel wreath, leaves in pairs along two stems (the first `p` of each branch in colour `on`)
+function laurel(size, p, on, off, stem) {
+  // Two branches rising from the bottom, leaves in pairs along each stem; the first `p` of each
+  // branch (from the bottom) is "earned" and coloured
+  const c = size / 2, R = size * 0.40, L = size * 0.07, W = size * 0.026, n = 11; let s = "";
+  [-1, 1].forEach(side => {
+    for (let k = 0; k < n; k++) {
+      const t = k / (n - 1);
+      const a = (90 + side * (14 + t * 140)) * Math.PI / 180;          // 90° = bottom of the circle
+      const x = c + R * Math.cos(a), y = c + R * Math.sin(a);
+      const dx = -Math.sin(a) * side, dy = Math.cos(a) * side;          // along the stem, towards the tip
+      const nx = Math.cos(a), ny = Math.sin(a);                          // outward
+      const base = Math.atan2(-dx, dy) * 180 / Math.PI;
+      const fill = t <= p ? on : off, scale = 1 - t * 0.35;
+      [-1, 1].forEach(o => {
+        const cx = x + nx * o * W * 1.9 * scale + dx * L * 0.35, cy = y + ny * o * W * 1.9 * scale + dy * L * 0.35;
+        s += '<ellipse cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) + '" rx="' + (W * scale).toFixed(2) + '" ry="' + (L * scale).toFixed(2) +
+             '" fill="' + fill + '" transform="rotate(' + (base + o * side * -32).toFixed(1) + ' ' + cx.toFixed(1) + ' ' + cy.toFixed(1) + ')"/>';
+      });
+    }
+  });
+  const pt = deg => [c + R * Math.cos(deg * Math.PI / 180), c + R * Math.sin(deg * Math.PI / 180)].map(v => v.toFixed(1));
+  const stemPath = (a0, a1, sweep) => '<path d="M' + pt(a0) + ' A' + R + ' ' + R + ' 0 0 ' + sweep + ' ' + pt(a1) + '" fill="none" stroke="' + stem + '" stroke-width="' + (size * 0.012).toFixed(2) + '" stroke-linecap="round"/>';
+  return '<svg viewBox="0 0 ' + size + ' ' + size + '" width="' + size + '" height="' + size + '">' +
+    stemPath(100, 248, 1) + stemPath(80, -68, 0) + s + '</svg>';
+}
+
+function laurelBurst() {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) { toast("A clean sweep. Well done."); return; }
+  const el = document.createElement("div");
+  el.className = "laurel-burst";
+  el.innerHTML = '<div class="burst-inner">' + laurel(220, 1, "#D9B66F", "#D9B66F", "#B8954F") + '<div class="burst-text">Clean<br>sweep</div></div>';
+  document.body.append(el);
+  setTimeout(() => el.remove(), 2200);
+}
+
+// On phones the tasks sit on a card pulled up over the still statue: as it rises the quote fades,
+// and the header turns solid once the card reaches it
+const phoneQuery = matchMedia("(max-width: 899px)");
+function onScroll() {
+  const on = document.body.classList.contains("atrium-on") && heroEl && phoneQuery.matches;
+  if (!on) { document.body.classList.remove("scrolled"); heroEl?.style.removeProperty("--cover"); return; }
+  const header = document.querySelector(".app-header").offsetHeight;
+  const travel = Math.max(1, heroEl.offsetHeight - 28 - header);
+  heroEl.style.setProperty("--cover", Math.min(1, Math.max(0, scrollY / travel)).toFixed(3));
+  document.body.classList.toggle("scrolled", scrollY >= travel - 2);
+}
+window.addEventListener("scroll", onScroll, { passive: true });
+phoneQuery.addEventListener("change", onScroll);
+
+// Morning screen: once a day on each device, a statue, the day's line and what's planned
+const WELCOME_KEY = "utilis_welcome_day";
+function maybeWelcome() {
+  const today = ymd(new Date());
+  if (state.loading || state.screen !== "tasks" || !isThisWeek() || localStorage.getItem(WELCOME_KEY) === today) return;
+  localStorage.setItem(WELCOME_KEY, today);
+  const statue = statueOfDay(), q = quoteOfDay();
+  const open = state.tasks.filter(t => t.kind === "day" && t.date === today && !t.done).sort(byOrder);
+  const el = document.createElement("div");
+  el.className = "atrium-welcome";
+  el.setAttribute("role", "dialog"); el.setAttribute("aria-label", "Good morning");
+  el.style.setProperty("--fx", statue.fx); el.style.setProperty("--fy", statue.fy);
+  el.innerHTML = '<img src="' + statue.src + '" alt=""><div class="inner"><div class="mark">Utilis</div>' +
+    '<p class="q">“' + esc(q.text) + '”</p><div class="a">' + esc(q.author) + '</div>' +
+    '<div class="plan"><div class="eyebrow">Today · ' + (open.length ? open.length + " to do" : "nothing planned") + '</div><ul>' +
+      (open.length ? open.slice(0, 4).map(t => '<li>' + esc(t.text) + '</li>').join("") + (open.length > 4 ? '<li class="more">+' + (open.length - 4) + ' more</li>' : "")
+        : '<li>Add the first thing that matters.</li>') + '</ul></div>' +
+    '<button class="go">' + (open.length ? "Begin the day" : "Plan the day") + '</button>' +
+    '<div class="date">' + new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" }) + '</div></div>';
+  el.querySelector(".go").onclick = () => {
+    el.classList.add("leaving");
+    document.body.classList.remove("no-scroll");
+    setTimeout(() => el.remove(), 750);
+    if (!open.length) setTimeout(() => document.getElementById("add-day")?.focus(), 760);
+  };
+  document.body.classList.add("no-scroll");
+  document.body.append(el);
+  el.querySelector(".go").focus();
+}
+
 function stats() {
   const day = state.tasks.filter(t => t.kind === "day");
   const week = state.tasks.filter(t => t.kind === "week");
@@ -434,9 +585,6 @@ function stats() {
 }
 
 function ringHTML(s, stacked) {
-  const left = s.total - s.finished;
-  const line = s.total === 0 ? "A fresh week. What matters most?"
-    : left === 0 ? "A clean sweep this week." : left + " to go — keep the rhythm.";
   const offset = (326.73 * (1 - s.weekPct / 100)).toFixed(2);
   return '<section class="ring-card' + (stacked ? " stacked" : " ring-main") + '" aria-label="Weekly progress">' +
     '<div class="ring"><svg viewBox="0 0 120 120" aria-hidden="true">' +
@@ -446,7 +594,6 @@ function ringHTML(s, stacked) {
     '<div class="ring-text">' +
       (stacked ? "" : '<span class="eyebrow">' + (isThisWeek() ? "This week" : "Week") + ' · ' + weekRange(state.weekStart) + '</span>') +
       '<span class="ring-count">' + s.finished + ' of ' + s.total + ' tasks' + (stacked ? " done" : "") + '</span>' +
-      '<span class="ring-line serif">' + esc(line) + '</span>' +
     '</div></section>';
 }
 
@@ -506,7 +653,7 @@ function taskHTML(t) {
     : t.carriedTo ? '<span class="task-meta">' + ICON_FORWARD + 'Moved to the next week</span>'
     : t.carriedFrom ? '<span class="task-meta">' + ICON_FORWARD + 'From last week</span>' : "");
   const meta = metas ? '<span class="task-metas">' + metas + '</span>' : "";
-  return '<div class="task' + (t.done ? " done" : "") + (t.carriedTo ? " carried" : "") + '">' +
+  return '<div class="task' + (t.done ? " done" : "") + (t.carriedTo ? " carried" : "") + (t.done && t.id === state.justDone ? " just-done" : "") + '">' +
     '<button class="task-toggle" data-act="toggle" data-id="' + id + '" aria-pressed="' + !!t.done + '" aria-label="' + (t.done ? "Mark not done: " : "Mark done: ") + esc(t.text) + '">' +
       '<span class="check">' + ICON_CHECK + '</span><span class="task-body"><span class="task-text">' + esc(t.text) + '</span>' + meta + '</span>' +
     '</button>' +
@@ -568,8 +715,7 @@ function tasksScreen(s) {
       '<span class="day-label">' + label + '</span><span class="day-num">' + date.getDate() + '</span>' +
       '<span class="day-bar"><span class="' + (d.total && d.pct === 100 ? "full" : "") + '" style="width:' + d.pct + '%"></span></span></button>';
   }).join("");
-  return weekHeadHTML(isThisWeek() ? "This week" : "Week of " + shortMonth(state.weekStart) + " " + state.weekStart.getDate()) +
-    ringHTML(s, false) +
+  return ringHTML(s, false) +
     carryHTML() +
     '<div class="segmented phone-only" role="tablist" aria-label="Task list">' +
       '<button role="tab" data-act="scope" data-scope="day" aria-selected="' + (state.scope === "day") + '">Daily</button>' +
@@ -603,7 +749,15 @@ function render() {
   // Keep the cursor in the add box if the list redraws while typing (e.g. a change from another device)
   const focusedId = document.activeElement?.id;
   const s = stats();
-  main.innerHTML = state.screen === "progress" ? progressScreen(s) : tasksScreen(s);
+  const onTasks = state.screen === "tasks";
+  document.body.classList.toggle("atrium-on", onTasks);
+  if (onTasks) {
+    main.innerHTML = '<div class="atrium-card">' + tasksScreen(s) + '</div>';
+    updateHero(state.tasks.filter(t => t.kind === "day" && t.date === dayDate(state.dayIdx)));
+    main.prepend(heroEl);
+  } else {
+    main.innerHTML = progressScreen(s);
+  }
   document.getElementById("ring-side").innerHTML = ringHTML(s, true);
   document.querySelectorAll("[data-screen]").forEach(b => {
     const on = b.dataset.screen === state.screen;
@@ -614,6 +768,8 @@ function render() {
     const el = document.getElementById(focusedId);
     if (el) { el.focus(); if (el.setSelectionRange) el.setSelectionRange(el.value.length, el.value.length); }
   }
+  onScroll();
+  maybeWelcome();
 }
 
 // ── Interaction ──────────────────────────────────────────────
