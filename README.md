@@ -24,6 +24,34 @@ Each task is one document in `users/{uid}/tasks/{id}`:
 | `done`, `doneAt` | Whether it's checked off, and when |
 | `order`, `createdAt` | Sort order and creation time |
 | `source` | Which app made it (`"utilis"`) — lets other apps add tasks later and stay traceable |
+| `routineId` | For a repeating task: the routine it belongs to (see below) |
+| `deleted` | `true` for a repeating task's copy removed with "Just this one" (kept, hidden, so it isn't made again) |
+| `carriedTo` | On last week's list: the week an unfinished task was moved to (it still counts as unfinished there) |
+| `carriedFrom` | On the new week's copy: the week it came from |
+| `leftBehind` | `true` when last week's unfinished task was let go instead of moved |
+
+### Repeating tasks
+
+Each repeating task has a pattern in `users/{uid}/routines/{id}`:
+
+| Field | Meaning |
+|---|---|
+| `text`, `kind` | What the task says, and `"day"` or `"week"` |
+| `days` | For day tasks, which days it repeats on (0 = Monday … 6 = Sunday); `null` for weekly goals |
+| `startDate`, `startWeek` | Where it started. The task it was made from is that day's copy; copies start after it |
+| `active` | `false` once "Stop repeating" is chosen |
+
+When a week is viewed (this week or later, never past weeks), Utilis makes the copies that week is
+missing. Copies have fixed names (`r_<routine>_<date>` or `r_<routine>_<week>`) and are only created
+if no device has made them already, so two devices can't double up. Changing a pattern removes its
+upcoming unfinished copies, which are then re-made from the new pattern; finished copies and copies
+removed with "Just this one" are never touched.
+
+### Carrying tasks forward
+
+On the current week, Utilis offers to move last week's unfinished tasks (not repeating ones, which
+come back on their own). Moving copies them into this week (day tasks land on today) and marks the
+originals with `carriedTo`.
 
 ## Database rules
 

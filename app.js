@@ -1,7 +1,7 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.12.1/firebase-app.js";
 import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, query, where,
-  onSnapshot, addDoc, updateDoc, deleteDoc, setDoc, doc, getDocFromServer, getDocsFromServer, limit,
-  serverTimestamp, waitForPendingWrites, terminate, clearIndexedDbPersistence }
+  onSnapshot, addDoc, updateDoc, deleteDoc, setDoc, doc, getDocFromServer, getDocsFromServer, getDocs, limit,
+  serverTimestamp, waitForPendingWrites, terminate, clearIndexedDbPersistence, runTransaction, writeBatch }
   from "https://www.gstatic.com/firebasejs/12.12.1/firebase-firestore.js";
 import { getAuth, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword,
   sendEmailVerification, sendPasswordResetEmail, signOut }
@@ -59,14 +59,26 @@ const state = {
   tasks: [],
   loading: true,
   error: null,
-  drafts: { day: "", week: "" }
+  drafts: { day: "", week: "" },
+  rawTasks: [],             // this week's records, including "deleted" copies of repeating tasks
+  fromServer: false,        // whether rawTasks is confirmed by the server (not just the offline copy)
+  routines: [],             // repeating tasks: the pattern each week's copies are made from
+  routinesLoaded: false,
+  leftover: [],             // last week's unfinished tasks that haven't been moved or let go
+  editingId: null, editDraft: null,
+  deletingId: null
 };
-let unsubscribeTasks = null;
+let unsubscribeTasks = null, unsubscribePrev = null, unsubscribeRoutines = null;
 
 const isThisWeek = () => ymd(state.weekStart) === ymd(mondayOf(new Date()));
 const isToday = i => isThisWeek() && i === todayIndex();
 const dayDate = i => ymd(addDays(state.weekStart, i));
+const thisWeekYmd = () => ymd(mondayOf(new Date()));
+const dayIndexOf = date => (new Date(date + "T12:00").getDay() + 6) % 7;
 const tasksCol = () => collection(db, "users", currentUser.uid, "tasks");
+// Repeating tasks live in their own folder, users/{uid}/routines (listed in the family's FAMILY.md)
+const routinesCol = () => collection(db, "users", currentUser.uid, "routines");
+const routineOf = t => t.routineId && state.routines.find(r => r.id === t.routineId && r.active);
 
 function esc(s) {
   return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -78,19 +90,129 @@ const byOrder = (a, b) => (a.order || 0) - (b.order || 0);
 // Listen to this week's tasks. Changes from any device arrive here within a second or two.
 function watchWeek() {
   if (unsubscribeTasks) unsubscribeTasks();
-  state.loading = true; state.error = null; state.tasks = [];
+  if (unsubscribePrev) { unsubscribePrev(); unsubscribePrev = null; }
+  state.loading = true; state.error = null; state.tasks = []; state.rawTasks = []; state.leftover = [];
+  state.editingId = null; state.deletingId = null;
   render();
-  const q = query(tasksCol(), where("week", "==", ymd(state.weekStart)));
-  unsubscribeTasks = onSnapshot(q, snap => {
-    state.tasks = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-    state.loading = false; state.error = null;
-    render();
-  }, err => {
+  const onError = err => {
     console.error(err);
     state.loading = false;
     state.error = err.code === "permission-denied" ? "rules" : "other";
     render();
+  };
+  const q = query(tasksCol(), where("week", "==", ymd(state.weekStart)));
+  // includeMetadataChanges: also hear when the server confirms the offline copy (needed before making repeat copies)
+  unsubscribeTasks = onSnapshot(q, { includeMetadataChanges: true }, snap => {
+    state.rawTasks = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    state.tasks = state.rawTasks.filter(t => !t.deleted);
+    state.fromServer = !snap.metadata?.fromCache;
+    state.loading = false; state.error = null;
+    render();
+    ensureRoutines();
+  }, onError);
+  // On the current week, also watch last week for unfinished tasks to offer to carry forward
+  if (isThisWeek()) {
+    const pq = query(tasksCol(), where("week", "==", ymd(addDays(state.weekStart, -7))));
+    unsubscribePrev = onSnapshot(pq, snap => {
+      state.leftover = snap.docs.map(d => ({ id: d.id, ...d.data() }))
+        .filter(t => !t.done && !t.deleted && !t.routineId && !t.carriedTo && !t.leftBehind)
+        .sort(byOrder);
+      render();
+    }, err => console.error(err));
+  }
+}
+
+function watchRoutines() {
+  if (unsubscribeRoutines) unsubscribeRoutines();
+  unsubscribeRoutines = onSnapshot(routinesCol(), { includeMetadataChanges: true }, snap => {
+    state.routines = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    state.routinesLoaded = state.routinesLoaded || !snap.metadata?.fromCache;
+    render();
+    ensureRoutines();
+  }, err => console.error(err));
+}
+
+// ── Repeating tasks ──────────────────────────────────────────
+// A routine is the pattern ("Every Monday: plan the week"). Each week it's viewed (this week or
+// later, never past weeks), Utilis makes the copies that week is missing. Each copy has a fixed
+// name (r_<routine>_<date>), and is only created if no device has made it already, so two
+// devices can't double up.
+const REPEAT_LABELS = { daily: "Every day", weekdays: "Weekdays", weekly: null, none: "Doesn't repeat" };
+function repeatValue(r) {
+  if (!r) return "none";
+  if (r.kind === "week") return "weekly";
+  if (r.days.length === 7) return "daily";
+  if (r.days.length === 5 && r.days.every((d, i) => d === i)) return "weekdays";
+  return "weekly";
+}
+function repeatLabel(r) {
+  const v = repeatValue(r);
+  if (v === "weekly") return r.kind === "week" ? "Every week" : "Every " + DAY_NAMES[r.days[0]];
+  return REPEAT_LABELS[v];
+}
+function daysFor(repeat, t) {
+  if (t.kind === "week") return null;
+  if (repeat === "daily") return [0, 1, 2, 3, 4, 5, 6];
+  if (repeat === "weekdays") return [0, 1, 2, 3, 4];
+  return [dayIndexOf(t.date)];
+}
+
+// The task a routine was made from is that day's (or week's) copy, so copies start after it.
+// Utilis waits a moment before making copies, so updates to tasks and routines that arrive
+// separately have both landed first.
+let ensuring = false, ensureTimer = null;
+function ensureRoutines() {
+  clearTimeout(ensureTimer);
+  ensureTimer = setTimeout(makeMissingCopies, 400);
+}
+async function makeMissingCopies() {
+  if (ensuring) { ensureRoutines(); return; }               // busy: check again shortly
+  if (!state.routinesLoaded || state.loading || !state.fromServer || !navigator.onLine) return;
+  const week = ymd(state.weekStart);
+  if (week < thisWeekYmd()) return;                       // past weeks are history: leave them be
+  const has = (r, field, value) => state.rawTasks.some(t => t.routineId === r.id && t[field] === value);
+  const wanted = [];
+  for (const r of state.routines) {
+    if (!r.active) continue;
+    if (r.kind === "week") {
+      if (week > r.startWeek && !has(r, "week", week)) wanted.push({ r, date: null, id: "r_" + r.id + "_" + week });
+    } else {
+      for (const i of r.days) {
+        const date = dayDate(i);
+        if (date > r.startDate && !has(r, "date", date)) wanted.push({ r, date, id: "r_" + r.id + "_" + date });
+      }
+    }
+  }
+  if (!wanted.length) return;
+  ensuring = true;
+  try {
+    for (const w of wanted) {
+      const ref = doc(tasksCol(), w.id);
+      await runTransaction(db, async tx => {
+        if ((await tx.get(ref)).exists()) return;
+        tx.set(ref, {
+          text: w.r.text, kind: w.r.kind, done: false, doneAt: null, week, date: w.date,
+          order: w.r.order || 0, createdAt: serverTimestamp(), source: "utilis", routineId: w.r.id
+        });
+      });
+    }
+  } catch (e) { console.error(e); }
+  finally { ensuring = false; }
+}
+
+// Remove a routine's upcoming copies that aren't done yet (they're re-made from the new pattern).
+// Copies deleted on purpose ("just this one") stay deleted.
+async function clearFuture(routineId, keepId) {
+  const today = ymd(new Date()), week = thisWeekYmd();
+  const snap = await getDocs(query(tasksCol(), where("routineId", "==", routineId)));
+  const batch = writeBatch(db);
+  let n = 0;
+  snap.docs.forEach(d => {
+    const t = d.data();
+    if (d.id === keepId || t.done || t.deleted) return;
+    if (t.kind === "week" ? t.week > week : t.date > today) { batch.delete(d.ref); n++; }
   });
+  if (n) await batch.commit();
 }
 
 async function addTask(kind, text) {
@@ -116,16 +238,112 @@ function toggleTask(id) {
 function deleteTask(id) {
   const t = state.tasks.find(x => x.id === id);
   if (!t) return;
+  // A repeating task asks first: just this one, or stop repeating
+  if (routineOf(t)) { state.deletingId = id; state.editingId = null; render(); return; }
   const { id: _, ...data } = t;
   deleteDoc(doc(tasksCol(), id)).catch(e => console.error(e));
   toast("Task deleted", "Undo", () => setDoc(doc(tasksCol(), id), data).catch(e => console.error(e)));
+}
+
+// "Just this one": keep a hidden record, so the routine doesn't make this copy again
+function deleteOne(id) {
+  state.deletingId = null;
+  updateDoc(doc(tasksCol(), id), { deleted: true }).catch(e => console.error(e));
+  toast("Removed for this day", "Undo", () => updateDoc(doc(tasksCol(), id), { deleted: false }).catch(e => console.error(e)));
+}
+
+// "Stop repeating": switch the routine off and remove this and its upcoming unfinished copies
+async function stopRepeating(id) {
+  const t = state.tasks.find(x => x.id === id), r = t && routineOf(t);
+  state.deletingId = null;
+  if (!r) return;
+  try {
+    await updateDoc(doc(routinesCol(), r.id), { active: false });
+    await clearFuture(r.id, id);
+    if (!t.done) await updateDoc(doc(tasksCol(), id), { deleted: true });
+    toast("Stopped repeating", "Undo", async () => {
+      await updateDoc(doc(routinesCol(), r.id), { active: true });
+      await updateDoc(doc(tasksCol(), id), { deleted: false });
+    });
+  } catch (e) { console.error(e); toast("Couldn't change that. Try again."); }
+}
+
+function startEdit(id) {
+  const t = state.tasks.find(x => x.id === id);
+  if (!t) return;
+  state.editingId = id; state.deletingId = null;
+  state.editDraft = { text: t.text, repeat: repeatValue(routineOf(t)) };
+  render();
+  const input = document.getElementById("edit-input");
+  if (input) { input.focus(); input.setSelectionRange(input.value.length, input.value.length); }
+}
+
+async function saveEdit() {
+  const t = state.tasks.find(x => x.id === state.editingId);
+  const { text: raw, repeat } = state.editDraft || {};
+  state.editingId = null; state.editDraft = null;
+  if (!t) { render(); return; }
+  const text = (raw || "").trim();
+  if (!text) { render(); toast("A task needs some words."); return; }
+  const r = routineOf(t), was = repeatValue(r);
+  render();
+  try {
+    if (text !== t.text) await updateDoc(doc(tasksCol(), t.id), { text });
+    if (r && repeat === "none") {
+      await updateDoc(doc(routinesCol(), r.id), { active: false });
+      await clearFuture(r.id, t.id);
+    } else if (r && (repeat !== was || text !== r.text)) {
+      await updateDoc(doc(routinesCol(), r.id), { text, days: daysFor(repeat, t) });
+      await clearFuture(r.id, t.id);                 // upcoming copies are re-made from the new pattern
+    } else if (!r && repeat !== "none") {
+      // Save the pattern and link this task to it in one step, so the task counts as this day's
+      // copy and Utilis doesn't make a second one
+      const ref = doc(routinesCol()), batch = writeBatch(db);
+      batch.set(ref, {
+        text, kind: t.kind, days: daysFor(repeat, t), startDate: t.date, startWeek: t.week,
+        active: true, order: t.order || Date.now(), createdAt: serverTimestamp(), source: "utilis"
+      });
+      batch.update(doc(tasksCol(), t.id), { routineId: ref.id });
+      await batch.commit();
+    }
+  } catch (e) { console.error(e); toast("Couldn't save that change. Try again."); }
+}
+
+// ── Carrying unfinished tasks forward ─────────────────────────
+// Moved tasks are copied into this week (day tasks land on today) and marked as moved on last
+// week's list, where they still count as unfinished, so last week's record stays honest.
+async function carryForward() {
+  const list = state.leftover, week = thisWeekYmd(), today = ymd(new Date());
+  if (!list.length) return;
+  const batch = writeBatch(db);
+  list.forEach((t, i) => {
+    batch.set(doc(tasksCol()), {
+      text: t.text, kind: t.kind, done: false, doneAt: null, week,
+      date: t.kind === "day" ? today : null, order: Date.now() + i,
+      createdAt: serverTimestamp(), source: "utilis", carriedFrom: t.week
+    });
+    batch.update(doc(tasksCol(), t.id), { carriedTo: week });
+  });
+  try {
+    await batch.commit();
+    toast("Moved " + list.length + (list.length === 1 ? " task" : " tasks") + " to this week");
+  } catch (e) { console.error(e); toast("Couldn't move those. Try again."); }
+}
+
+async function letGo() {
+  const batch = writeBatch(db);
+  state.leftover.forEach(t => batch.update(doc(tasksCol(), t.id), { leftBehind: true }));
+  try { await batch.commit(); } catch (e) { console.error(e); }
 }
 
 // ── Rendering ────────────────────────────────────────────────
 const ICON_CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color:var(--on-accent)"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 const ICON_X = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
 const ICON_PLUS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
-const ICON_LEFT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>';
+const ICON_EDIT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4"/></svg>';
+const ICON_REPEAT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 2l3 3-3 3M4 11V9a4 4 0 0 1 4-4h12M7 22l-3-3 3-3M20 13v2a4 4 0 0 1-4 4H4"/></svg>';
+const ICON_FORWARD = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
+const ICON_LEFT ='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>';
 const ICON_RIGHT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
 
 function stats() {
@@ -169,13 +387,59 @@ function weekHeadHTML(title) {
     '</div></div>';
 }
 
+function repeatOptions(t, value) {
+  const opts = t.kind === "week"
+    ? [["none", "Doesn't repeat"], ["weekly", "Every week"]]
+    : [["none", "Doesn't repeat"], ["daily", "Every day"], ["weekdays", "Weekdays (Mon–Fri)"], ["weekly", "Every " + DAY_NAMES[dayIndexOf(t.date)]]];
+  return opts.map(([v, label]) => '<option value="' + v + '"' + (v === value ? " selected" : "") + '>' + label + '</option>').join("");
+}
+
 function taskHTML(t) {
-  return '<div class="task' + (t.done ? " done" : "") + '">' +
-    '<button class="task-toggle" data-act="toggle" data-id="' + esc(t.id) + '" aria-pressed="' + !!t.done + '" aria-label="' + (t.done ? "Mark not done: " : "Mark done: ") + esc(t.text) + '">' +
-      '<span class="check">' + ICON_CHECK + '</span><span class="task-text">' + esc(t.text) + '</span>' +
+  const id = esc(t.id);
+  if (state.editingId === t.id) {
+    const d = state.editDraft;
+    return '<form class="task task-edit" data-id="' + id + '">' +
+      '<label class="sr-only" for="edit-input">Task</label>' +
+      '<input class="edit-input" id="edit-input" maxlength="200" autocomplete="off" value="' + esc(d.text) + '">' +
+      '<div class="edit-row">' +
+        '<label class="edit-repeat">' + ICON_REPEAT + '<span class="sr-only">Repeat</span>' +
+          '<select id="edit-repeat">' + repeatOptions(t, d.repeat) + '</select></label>' +
+        '<button type="button" class="link-btn muted" data-act="cancelEdit">Cancel</button>' +
+        '<button type="submit" class="save-btn">Save</button>' +
+      '</div></form>';
+  }
+  if (state.deletingId === t.id) {
+    return '<div class="task task-confirm" role="group" aria-label="Delete a repeating task">' +
+      '<span class="confirm-text">' + ICON_REPEAT + ' Delete <b>' + esc(t.text) + '</b>?</span>' +
+      '<div class="confirm-actions">' +
+        '<button class="pill-btn" data-act="delOne" data-id="' + id + '">Just this one</button>' +
+        '<button class="pill-btn danger" data-act="delAll" data-id="' + id + '">Stop repeating</button>' +
+        '<button class="link-btn muted" data-act="cancelDel">Cancel</button>' +
+      '</div></div>';
+  }
+  const r = routineOf(t);
+  const meta = r ? '<span class="task-meta">' + ICON_REPEAT + esc(repeatLabel(r)) + '</span>'
+    : t.carriedTo ? '<span class="task-meta">' + ICON_FORWARD + 'Moved to the next week</span>'
+    : t.carriedFrom ? '<span class="task-meta">' + ICON_FORWARD + 'From last week</span>' : "";
+  return '<div class="task' + (t.done ? " done" : "") + (t.carriedTo ? " carried" : "") + '">' +
+    '<button class="task-toggle" data-act="toggle" data-id="' + id + '" aria-pressed="' + !!t.done + '" aria-label="' + (t.done ? "Mark not done: " : "Mark done: ") + esc(t.text) + '">' +
+      '<span class="check">' + ICON_CHECK + '</span><span class="task-body"><span class="task-text">' + esc(t.text) + '</span>' + meta + '</span>' +
     '</button>' +
-    '<button class="task-del" data-act="del" data-id="' + esc(t.id) + '" aria-label="Delete: ' + esc(t.text) + '">' + ICON_X + '</button>' +
+    '<button class="task-edit-btn" data-act="edit" data-id="' + id + '" aria-label="Edit: ' + esc(t.text) + '">' + ICON_EDIT + '</button>' +
+    '<button class="task-del" data-act="del" data-id="' + id + '" aria-label="Delete: ' + esc(t.text) + '">' + ICON_X + '</button>' +
   '</div>';
+}
+
+function carryHTML() {
+  const n = state.leftover.length;
+  if (!isThisWeek() || !n || state.loading) return "";
+  const preview = state.leftover.slice(0, 3).map(t => esc(t.text)).join(" · ") + (n > 3 ? " · +" + (n - 3) + " more" : "");
+  return '<section class="card carry" aria-label="Unfinished from last week">' +
+    '<div class="carry-text"><div class="section-title">From last week</div>' +
+    '<p class="auth-text">' + n + (n === 1 ? " unfinished task" : " unfinished tasks") + '. Bring ' + (n === 1 ? "it" : "them") + ' into this week?</p>' +
+    '<p class="carry-preview">' + preview + '</p></div>' +
+    '<div class="carry-actions"><button class="pill-btn" data-act="carry">Move to this week</button>' +
+    '<button class="link-btn muted" data-act="letGo">Let ' + (n === 1 ? "it" : "them") + ' go</button></div></section>';
 }
 
 function panelHTML(kind, title, list) {
@@ -221,6 +485,7 @@ function tasksScreen(s) {
   }).join("");
   return weekHeadHTML(isThisWeek() ? "This week" : "Week of " + shortMonth(state.weekStart) + " " + state.weekStart.getDate()) +
     ringHTML(s, false) +
+    carryHTML() +
     '<div class="segmented phone-only" role="tablist" aria-label="Task list">' +
       '<button role="tab" data-act="scope" data-scope="day" aria-selected="' + (state.scope === "day") + '">Daily</button>' +
       '<button role="tab" data-act="scope" data-scope="week" aria-selected="' + (state.scope === "week") + '">Weekly goals</button>' +
@@ -260,9 +525,9 @@ function render() {
     b.classList.toggle("active", on);
     if (on) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
   });
-  if (focusedId && focusedId.startsWith("add-")) {
+  if (focusedId && (focusedId.startsWith("add-") || focusedId.startsWith("edit-"))) {
     const el = document.getElementById(focusedId);
-    if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
+    if (el) { el.focus(); if (el.setSelectionRange) el.setSelectionRange(el.value.length, el.value.length); }
   }
 }
 
@@ -279,6 +544,13 @@ document.getElementById("app-main").addEventListener("click", e => {
   const act = el.dataset.act;
   if (act === "toggle") toggleTask(el.dataset.id);
   else if (act === "del") deleteTask(el.dataset.id);
+  else if (act === "edit") startEdit(el.dataset.id);
+  else if (act === "cancelEdit") { state.editingId = null; state.editDraft = null; render(); }
+  else if (act === "delOne") deleteOne(el.dataset.id);
+  else if (act === "delAll") stopRepeating(el.dataset.id);
+  else if (act === "cancelDel") { state.deletingId = null; render(); }
+  else if (act === "carry") carryForward();
+  else if (act === "letGo") letGo();
   else if (act === "day") { state.dayIdx = +el.dataset.i; state.scope = "day"; render(); }
   else if (act === "scope") { state.scope = el.dataset.scope; render(); }
   else if (act === "prevWeek") setWeek(addDays(state.weekStart, -7));
@@ -288,9 +560,14 @@ document.getElementById("app-main").addEventListener("click", e => {
 
 document.getElementById("app-main").addEventListener("input", e => {
   if (e.target.classList.contains("add-input")) state.drafts[e.target.id.slice(4)] = e.target.value;
+  if (e.target.id === "edit-input" && state.editDraft) state.editDraft.text = e.target.value;
+});
+document.getElementById("app-main").addEventListener("change", e => {
+  if (e.target.id === "edit-repeat" && state.editDraft) state.editDraft.repeat = e.target.value;
 });
 
 document.getElementById("app-main").addEventListener("submit", e => {
+  if (e.target.closest(".task-edit")) { e.preventDefault(); saveEdit(); return; }
   const form = e.target.closest(".add-form");
   if (!form) return;
   e.preventDefault();
@@ -323,7 +600,11 @@ document.addEventListener("click", e => {
   if (e.target.closest("[data-signout]")) { closeMenu(); doSignOut(); return; }
   if (!e.target.closest("#account-menu")) closeMenu();
 });
-document.addEventListener("keydown", e => { if (e.key === "Escape") closeMenu(); });
+document.addEventListener("keydown", e => {
+  if (e.key !== "Escape") return;
+  closeMenu();
+  if (state.editingId || state.deletingId) { state.editingId = null; state.editDraft = null; state.deletingId = null; render(); }
+});
 
 let toastTimer = null;
 function toast(text, actionLabel, action) {
@@ -495,6 +776,7 @@ async function afterSignIn(user) {
   hideAuth();
   document.getElementById("side-account").innerHTML =
     '<span class="email">' + esc(user.email) + '</span><button class="link-btn muted" data-signout>Sign out</button>';
+  watchRoutines();
   watchWeek();
 }
 
@@ -504,7 +786,7 @@ async function doSignOut() {
     new Promise(r => setTimeout(() => r(false), 3000))
   ]);
   if (!synced && !confirm("Some changes haven't synced yet because you're offline. If you sign out now they'll be lost. Sign out anyway?")) return;
-  if (unsubscribeTasks) unsubscribeTasks();
+  [unsubscribeTasks, unsubscribePrev, unsubscribeRoutines].forEach(u => u && u());
   Object.keys(localStorage).filter(k => k.startsWith("utilis_")).forEach(k => localStorage.removeItem(k));
   await signOut(auth);
   // The next person on this device must not be able to read this person's cached data
