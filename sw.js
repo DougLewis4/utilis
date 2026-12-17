@@ -21,7 +21,7 @@ self.addEventListener("fetch", event => {
   if (req.method !== "GET") return;
   const url = new URL(req.url);
   if (!STATIC_HOSTS.includes(url.host)) return;
-  // Only this app's own files on the shared address (not Vitruvius's)
+  // Only this app's own files on the shared address (not Firma's)
   if (url.host === self.location.host && !url.pathname.startsWith(new URL("./", self.location).pathname)) return;
 
   // The page itself: newest version first, saved copy when offline

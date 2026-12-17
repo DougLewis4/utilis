@@ -256,7 +256,7 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 @media (min-width: 900px) { .offline-banner { top: 0; } }
 .boot { position: fixed; inset: 0; z-index: 200; background: var(--bg-base); display: flex; align-items: center; justify-content: center; }
 
-/* ── Sign-in screen (same flow as Vitruvius) ────────────────── */
+/* ── Sign-in screen (same flow as Firma) ────────────────── */
 .auth-screen { position: fixed; inset: 0; z-index: 150; background: var(--bg-base); overflow-y: auto; }
 .auth-inner { max-width: 380px; margin: 0 auto; padding: 72px 24px 40px; display: flex; flex-direction: column; gap: 14px; }
 .auth-logo { width: 88px; height: 88px; border-radius: 20px; align-self: center; }

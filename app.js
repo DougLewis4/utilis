@@ -8,7 +8,7 @@ import { getAuth, onAuthStateChanged, createUserWithEmailAndPassword, signInWith
   from "https://www.gstatic.com/firebasejs/12.12.1/firebase-auth.js";
 
 // ── Firebase ─────────────────────────────────────────────────
-// The same Firebase project as Vitruvius: one account, one invite list and one database for
+// The same Firebase project as Firma: one account, one invite list and one database for
 // every app in the family. Each app keeps its own collections under users/{uid}/… (Utilis
 // uses users/{uid}/tasks), so the apps can read each other's data later without copying it.
 const firebaseConfig = {
@@ -314,7 +314,7 @@ accountBtn.addEventListener("click", e => {
   e.stopPropagation();
   const open = accountMenu.classList.contains("hidden");
   accountMenu.innerHTML = '<div class="email">' + esc(currentUser?.email) + '</div>' +
-    '<a class="menu-item" role="menuitem" href="../health-tracker/">Open Vitruvius</a>' +
+    '<a class="menu-item" role="menuitem" href="../health-tracker/">Open Firma</a>' +
     '<button class="menu-item" role="menuitem" data-signout>Sign out</button>';
   accountMenu.classList.toggle("hidden", !open);
   accountBtn.setAttribute("aria-expanded", String(open));
@@ -342,7 +342,7 @@ window.addEventListener("offline", updateOnline);
 document.getElementById("header-date").textContent =
   new Date().toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }).replace(",", " ·");
 
-// ── Accounts (same flow and same accounts as Vitruvius) ──────
+// ── Accounts (same flow and same accounts as Firma) ──────
 let authMode = "signin";
 const AUTH_ERRORS = {
   "auth/invalid-credential": "Wrong email or password.",
@@ -373,7 +373,7 @@ function showAuth(mode, message) {
         '<input class="input-field" id="auth-email" type="email" autocomplete="email" required>' +
         '<label class="auth-label" for="auth-password">Password</label>' +
         '<input class="input-field" id="auth-password" type="password" required minlength="6" autocomplete="' + (signup ? "new-password" : "current-password") + '">' +
-        '<div class="auth-hint">' + (signup ? "Invite-only — use the email you were invited with." : "Already use Vitruvius? Sign in with the same email and password.") + '</div>' +
+        '<div class="auth-hint">' + (signup ? "Invite-only — use the email you were invited with." : "Already use Firma? Sign in with the same email and password.") + '</div>' +
         '<div class="auth-msg" id="auth-msg" role="alert">' + esc(message || "") + '</div>' +
         '<button class="btn-primary" id="auth-submit" type="submit">' + (signup ? "Create account" : "Sign in") + '</button>' +
       '</form>' +
@@ -472,7 +472,7 @@ authScreen.addEventListener("submit", async e => {
   } catch (err) { console.error(err); setAuthBusy(false); setAuthMsg(authErrorText(err)); }
 });
 
-// Same invite check as Vitruvius: a verified email on the invites list (admins can list it).
+// Same invite check as Firma: a verified email on the invites list (admins can list it).
 // These reads go to the server on purpose, so the security rules judge them.
 async function checkAccess(user) {
   try {

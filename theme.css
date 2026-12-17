@@ -1,6 +1,6 @@
 /* ── Shared theme ─────────────────────────────────────────────
-   The look shared by every app in the family (Vitruvius, Utilis, …).
-   Same names and values as the :root block in Vitruvius's styles.css, so a
+   The look shared by every app in the family (Firma, Utilis, …).
+   Same names and values as the :root block in Firma's styles.css, so a
    rebrand is one edit here once both apps load this file from one place.
    Apps style their own screens with these names — never raw hex codes. */
 :root {
