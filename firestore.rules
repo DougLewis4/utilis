@@ -2,7 +2,7 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Security rules for every app in the family (Vitruvius, Cadence, …), which all share
+    // Security rules for every app in the family (Vitruvius, Utilis, …), which all share
     // Firebase project fitness-tracker-11a95. This file is the backup copy: the live rules are
     // whatever is pasted into Firebase console → Firestore Database → Rules.
 
@@ -29,7 +29,7 @@ service cloud.firestore {
     }
 
     // A person's profile and every folder under it, for every app: Vitruvius's workouts and
-    // bodyweight, Cadence's tasks, and whatever later apps add. A new app needs no rule change,
+    // bodyweight, Utilis's tasks, and whatever later apps add. A new app needs no rule change,
     // as long as its folder names don't clash with another app's (see the data map).
     match /users/{uid}/{document=**} {
       allow read, write: if isOwner(uid);

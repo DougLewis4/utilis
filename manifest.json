@@ -1,9 +1,9 @@
 {
-  "name": "Cadence — Weekly Tasks",
-  "short_name": "Cadence",
+  "name": "Utilis — Weekly Tasks",
+  "short_name": "Utilis",
   "description": "Daily tasks and weekly goals, with progress for the week",
-  "start_url": "/cadence/",
-  "scope": "/cadence/",
+  "start_url": "/utilis/",
+  "scope": "/utilis/",
   "display": "standalone",
   "background_color": "#0B0C0E",
   "theme_color": "#0B0C0E",

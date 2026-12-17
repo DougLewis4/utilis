@@ -9,7 +9,7 @@ import { getAuth, onAuthStateChanged, createUserWithEmailAndPassword, signInWith
 
 // ── Firebase ─────────────────────────────────────────────────
 // The same Firebase project as Vitruvius: one account, one invite list and one database for
-// every app in the family. Each app keeps its own collections under users/{uid}/… (Cadence
+// every app in the family. Each app keeps its own collections under users/{uid}/… (Utilis
 // uses users/{uid}/tasks), so the apps can read each other's data later without copying it.
 const firebaseConfig = {
   apiKey: "AIzaSyAPqZIbL4KQVmv_C1NqZ2-B3RmzS4mCj6g",
@@ -29,8 +29,8 @@ const auth = getAuth(firebaseApp);
 let currentUser = null;
 
 // Both apps live on the same web address (douglewis4.github.io), so they share this
-// browser's local storage: every key Cadence keeps there starts with "cadence_".
-const ACCESS_KEY = "cadence_access_ok";
+// browser's local storage: every key Utilis keeps there starts with "utilis_".
+const ACCESS_KEY = "utilis_access_ok";
 
 // ── Dates ────────────────────────────────────────────────────
 const DAY_LABELS = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"];
@@ -100,7 +100,7 @@ async function addTask(kind, text) {
     date: kind === "day" ? dayDate(state.dayIdx) : null,
     order: Date.now(),
     createdAt: serverTimestamp(),
-    source: "cadence"
+    source: "utilis"
   };
   try { await addDoc(tasksCol(), data); }
   catch (e) { console.error(e); toast("Couldn't save that task. Try again."); }
@@ -203,7 +203,7 @@ function panelHTML(kind, title, list) {
 function errorHTML() {
   if (state.error === "rules") {
     return '<div class="card"><div class="section-title">Database needs one change</div>' +
-      '<p class="auth-text" style="margin-top:8px">You\'re signed in, but the database\'s security rules don\'t let Cadence save tasks yet. ' +
+      '<p class="auth-text" style="margin-top:8px">You\'re signed in, but the database\'s security rules don\'t let Utilis save tasks yet. ' +
       'Add the rule in this project\'s README to Firebase (Firestore → Rules), then reload.</p></div>';
   }
   return '<div class="card"><p class="auth-text">Couldn\'t load your tasks. Check your connection and reload.</p></div>';
@@ -407,7 +407,7 @@ function showAuth(mode, message) {
   }
   el.innerHTML = '<div class="auth-inner">' +
     '<img class="auth-logo" src="icons/icon-192.png?v=1" alt="" width="88" height="88">' +
-    '<div class="auth-mark">Cadence</div><div class="auth-sub serif">Your week, one task at a time.</div>' +
+    '<div class="auth-mark">Utilis</div><div class="auth-sub serif">Your week, one task at a time.</div>' +
     body + '</div>';
   el.classList.remove("hidden");
   document.body.classList.add("no-scroll");
@@ -505,7 +505,7 @@ async function doSignOut() {
   ]);
   if (!synced && !confirm("Some changes haven't synced yet because you're offline. If you sign out now they'll be lost. Sign out anyway?")) return;
   if (unsubscribeTasks) unsubscribeTasks();
-  Object.keys(localStorage).filter(k => k.startsWith("cadence_")).forEach(k => localStorage.removeItem(k));
+  Object.keys(localStorage).filter(k => k.startsWith("utilis_")).forEach(k => localStorage.removeItem(k));
   await signOut(auth);
   // The next person on this device must not be able to read this person's cached data
   try { await terminate(db); await clearIndexedDbPersistence(db); } catch (e) { console.error(e); }

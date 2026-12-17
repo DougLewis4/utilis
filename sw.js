@@ -1,6 +1,6 @@
 // Service worker: keeps a copy of the app's files on the device so it opens without signal.
 // Your tasks are cached separately by Firebase; this only handles the app itself.
-const CACHE = "cadence-app-v1";
+const CACHE = "utilis-app-v1";
 
 // Hosts whose files make up the app (page, code, fonts). Firebase's database and sign-in
 // traffic are deliberately not listed — those must always go to the network.
@@ -10,8 +10,8 @@ self.addEventListener("install", () => self.skipWaiting());
 
 self.addEventListener("activate", event => {
   event.waitUntil((async () => {
-    // Every app on douglewis4.github.io shares one set of caches, so only clear Cadence's own old ones
-    for (const key of await caches.keys()) if (key.startsWith("cadence-app-") && key !== CACHE) await caches.delete(key);
+    // Every app on douglewis4.github.io shares one set of caches, so only clear Utilis's own old ones
+    for (const key of await caches.keys()) if (key.startsWith("utilis-app-") && key !== CACHE) await caches.delete(key);
     await self.clients.claim();
   })());
 });
