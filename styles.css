@@ -1,4 +1,4 @@
-/* Utilis — app styles. Colours, fonts and radii come from theme.css (the shared theme). */
+/* Utilis — app styles. Colours, fonts and radii come from ../shared/theme.css (the family theme). */
 
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 html { background: var(--bg-base); }

@@ -1,6 +1,6 @@
 // Service worker: keeps a copy of the app's files on the device so it opens without signal.
 // Your tasks are cached separately by Firebase; this only handles the app itself.
-const CACHE = "utilis-app-v1";
+const CACHE = "utilis-app-v2";
 
 // Hosts whose files make up the app (page, code, fonts). Firebase's database and sign-in
 // traffic are deliberately not listed — those must always go to the network.
@@ -21,8 +21,11 @@ self.addEventListener("fetch", event => {
   if (req.method !== "GET") return;
   const url = new URL(req.url);
   if (!STATIC_HOSTS.includes(url.host)) return;
-  // Only this app's own files on the shared address (not Firma's)
-  if (url.host === self.location.host && !url.pathname.startsWith(new URL("./", self.location).pathname)) return;
+  // Only this app's own files on the shared address, plus the family's shared files (theme.css);
+  // never Firma's
+  const ownPath = new URL("./", self.location).pathname;
+  const sharedPath = new URL("../shared/", self.location).pathname;
+  if (url.host === self.location.host && !url.pathname.startsWith(ownPath) && !url.pathname.startsWith(sharedPath)) return;
 
   // The page itself: newest version first, saved copy when offline
   if (req.mode === "navigate") {

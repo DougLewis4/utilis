@@ -3,15 +3,13 @@
 Daily tasks and weekly goals, with a running percentage for the week. Works on phone and
 desktop, installs to the home screen, and keeps working offline.
 
-Utilis is the second app in a family with **Firma** (the fitness tracker). The two are
-built the same way so they can grow into one "operating system":
+Utilis is part of the **Vitruvius** app family, alongside **Firma** (workouts). The family shares
+one login, one database, one web address and one look. The shared pieces (the theme, the security
+rules and the house rules) live in [DougLewis4/shared](https://github.com/DougLewis4/shared): start
+with its `FAMILY.md`.
 
-| Shared piece | How it's shared today | Next step |
-|---|---|---|
-| **Accounts** | Same Firebase project (`fitness-tracker-11a95`): one email + password and one invite list for both apps. | — |
-| **Data** | Each app keeps its own collection under `users/{uid}/…` in the same database (Firma: `workouts`, `bodyweight`, …; Utilis: `tasks`). | Let the apps read each other's collections, e.g. a logged workout ticks off a "Work out" goal. |
-| **Web address** | Both live on `douglewis4.github.io` (Firma at `/health-tracker/`, Utilis at `/utilis/`), so signing in to one signs you in to the other in that browser. | A home page at `douglewis4.github.io` that links every app. |
-| **Look** | `theme.css` holds the colours, fonts and corner sizes, under the same names Firma's `styles.css` uses. | Move `theme.css` to its own small repo and have both apps load it from there, so one edit rebrands both. |
+- **Look:** Utilis loads the family theme from `../shared/theme.css`, then its own `styles.css`.
+- **Data:** Utilis keeps its data in `users/{uid}/tasks` (below).
 
 ## Where the data lives
 
@@ -27,22 +25,19 @@ Each task is one document in `users/{uid}/tasks/{id}`:
 | `order`, `createdAt` | Sort order and creation time |
 | `source` | Which app made it (`"utilis"`) — lets other apps add tasks later and stay traceable |
 
-## Database rule needed
+## Database rules
 
-[`firestore.rules`](firestore.rules) is the backup copy of the security rules for the whole
-app family. One rule covers everything under `users/{uid}/…`, so a signed-in, verified, invited
-person can read and write their own data in any app, and a new app needs no rule change.
-
-The live rules are whatever is pasted into Firebase console → Firestore Database → Rules. When
-you change them, change this file too, so the two stay the same.
-
-If the live rules don't cover `tasks`, the app shows a "Database needs one change" card
-instead of tasks.
+The security rules for the whole family are backed up in the shared repo (`firestore.rules`). One
+rule covers everything under `users/{uid}/…`, so Utilis needs no rule of its own. If the live
+rules ever stop covering `tasks`, the app shows a "Database needs one change" card instead of tasks.
 
 ## Run it locally
 
+Serve the folder that holds both `utilis/` and `shared/`, so the shared theme loads the same way
+it does online:
+
 ```bash
-python3 -m http.server 8766
+cd .. && python3 -m http.server 8770
 ```
 
-Then open http://localhost:8766.
+Then open http://localhost:8770/utilis/.
