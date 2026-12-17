@@ -29,20 +29,15 @@ Each task is one document in `users/{uid}/tasks/{id}`:
 
 ## Database rule needed
 
-The Firestore security rules (Firebase console → Firestore Database → Rules) must let a
-signed-in, invited person read and write their own `tasks`. If the rules already allow
-everything under `users/{uid}/…` for that person, nothing needs to change. If they list each
-collection by name, add `tasks` alongside the others, for example:
+[`firestore.rules`](firestore.rules) is the backup copy of the security rules for the whole
+app family. One rule covers everything under `users/{uid}/…`, so a signed-in, verified, invited
+person can read and write their own data in any app, and a new app needs no rule change.
 
-```
-match /users/{uid}/tasks/{taskId} {
-  allow read, write: if request.auth != null && request.auth.uid == uid
-                     && request.auth.token.email_verified == true
-                     && exists(/databases/$(database)/documents/invites/$(request.auth.token.email.lower()));
-}
-```
+The live rules are whatever is pasted into Firebase console → Firestore Database → Rules. When
+you change them, change this file too, so the two stay the same.
 
-If the rule is missing, the app shows a "Database needs one change" card instead of tasks.
+If the live rules don't cover `tasks`, the app shows a "Database needs one change" card
+instead of tasks.
 
 ## Run it locally
 
