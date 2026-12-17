@@ -66,9 +66,11 @@ const state = {
   routinesLoaded: false,
   leftover: [],             // last week's unfinished tasks that haven't been moved or let go
   editingId: null, editDraft: null,
-  deletingId: null
+  deletingId: null,
+  workouts: [],             // Firma's workouts in the week on screen (read only: Utilis never changes them)
+  workoutsFromServer: false
 };
-let unsubscribeTasks = null, unsubscribePrev = null, unsubscribeRoutines = null;
+let unsubscribeTasks = null, unsubscribePrev = null, unsubscribeRoutines = null, unsubscribeWorkouts = null;
 
 const isThisWeek = () => ymd(state.weekStart) === ymd(mondayOf(new Date()));
 const isToday = i => isThisWeek() && i === todayIndex();
@@ -79,6 +81,8 @@ const tasksCol = () => collection(db, "users", currentUser.uid, "tasks");
 // Repeating tasks live in their own folder, users/{uid}/routines (listed in the family's FAMILY.md)
 const routinesCol = () => collection(db, "users", currentUser.uid, "routines");
 const routineOf = t => t.routineId && state.routines.find(r => r.id === t.routineId && r.active);
+// Firma's workouts, users/{uid}/workouts. Utilis only reads them (Firma owns them; see FAMILY.md)
+const workoutsCol = () => collection(db, "users", currentUser.uid, "workouts");
 
 function esc(s) {
   return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -91,6 +95,8 @@ const byOrder = (a, b) => (a.order || 0) - (b.order || 0);
 function watchWeek() {
   if (unsubscribeTasks) unsubscribeTasks();
   if (unsubscribePrev) { unsubscribePrev(); unsubscribePrev = null; }
+  if (unsubscribeWorkouts) unsubscribeWorkouts();
+  state.workouts = []; state.workoutsFromServer = false;
   state.loading = true; state.error = null; state.tasks = []; state.rawTasks = []; state.leftover = [];
   state.editingId = null; state.deletingId = null;
   render();
@@ -109,7 +115,16 @@ function watchWeek() {
     state.loading = false; state.error = null;
     render();
     ensureRoutines();
+    syncLinked();
   }, onError);
+  // Firma's workouts for the same week, so goals linked to Firma can count them
+  const wq = query(workoutsCol(), where("date", ">=", ymd(state.weekStart)), where("date", "<=", dayDate(6)));
+  unsubscribeWorkouts = onSnapshot(wq, { includeMetadataChanges: true }, snap => {
+    state.workouts = snap.docs.map(d => d.data());
+    state.workoutsFromServer = !snap.metadata?.fromCache;
+    render();
+    syncLinked();
+  }, err => console.error(err));
   // On the current week, also watch last week for unfinished tasks to offer to carry forward
   if (isThisWeek()) {
     const pq = query(tasksCol(), where("week", "==", ymd(addDays(state.weekStart, -7))));
@@ -192,7 +207,8 @@ async function makeMissingCopies() {
         if ((await tx.get(ref)).exists()) return;
         tx.set(ref, {
           text: w.r.text, kind: w.r.kind, done: false, doneAt: null, week, date: w.date,
-          order: w.r.order || 0, createdAt: serverTimestamp(), source: "utilis", routineId: w.r.id
+          order: w.r.order || 0, createdAt: serverTimestamp(), source: "utilis", routineId: w.r.id,
+          link: w.r.link || null
         });
       });
     }
@@ -215,6 +231,49 @@ async function clearFuture(routineId, keepId) {
   if (n) await batch.commit();
 }
 
+// ── Goals that count from Firma ──────────────────────────────
+// A task can be linked to something Firma records, with a target ("4 workouts"). Utilis counts
+// Firma's workouts for that day (day tasks) or that week (weekly goals), shows the progress,
+// and ticks the task when the target is met. Stored on the task as
+// link: { app: "firma", measure: "workouts" | "cardio", target: <number> }.
+const MEASURES = {
+  workouts: { menu: "Counts Firma workouts", unit: n => n === 1 ? "workout" : "workouts",
+              value: ws => ws.length },
+  cardio:   { menu: "Counts Firma cardio minutes", unit: () => "min cardio",
+              value: ws => ws.reduce((sum, w) => sum + (Number(w.cardio) || 0), 0) }
+};
+function progressOf(t) {
+  const m = t.link && MEASURES[t.link.measure];
+  if (!m) return null;
+  const ws = t.kind === "day" ? state.workouts.filter(w => w.date === t.date) : state.workouts;
+  return { value: m.value(ws), target: t.link.target, met: m.value(ws) >= t.link.target };
+}
+// Ticks a linked task when its target is met, and unticks it if it was ticked that way and the
+// count drops (a workout deleted in Firma). A task ticked by hand stays ticked; one unticked by
+// hand after the target was met stays unticked (autoOff). Waits until both lists are confirmed
+// by the server, so a half-loaded offline copy can't flip tasks back and forth.
+let linkTimer = null;
+function syncLinked() {
+  clearTimeout(linkTimer);
+  linkTimer = setTimeout(() => {
+    if (!state.fromServer || !state.workoutsFromServer || state.loading) return;
+    for (const t of state.tasks) {
+      const p = progressOf(t);
+      if (!p) continue;
+      if (p.met && !t.done && !t.autoOff)
+        updateDoc(doc(tasksCol(), t.id), { done: true, doneAt: serverTimestamp(), autoDone: true }).catch(e => console.error(e));
+      else if (!p.met && t.done && t.autoDone)
+        updateDoc(doc(tasksCol(), t.id), { done: false, doneAt: null, autoDone: false }).catch(e => console.error(e));
+    }
+  }, 400);
+}
+// A number in the task's words is a handy starting target: "Work out 4 times" suggests 4
+function suggestTarget(text, measure, kind) {
+  const n = parseInt((text.match(/\d+/) || [])[0], 10);
+  if (n > 0 && n < 1000) return n;
+  return measure === "cardio" ? (kind === "week" ? 90 : 30) : (kind === "week" ? 3 : 1);
+}
+
 async function addTask(kind, text) {
   const data = {
     text, kind, done: false, doneAt: null,
@@ -231,7 +290,12 @@ async function addTask(kind, text) {
 function toggleTask(id) {
   const t = state.tasks.find(x => x.id === id);
   if (!t) return;
-  updateDoc(doc(tasksCol(), id), { done: !t.done, doneAt: t.done ? null : serverTimestamp() })
+  const change = { done: !t.done, doneAt: t.done ? null : serverTimestamp() };
+  if (t.link) {
+    change.autoDone = false;                          // by hand from now on
+    change.autoOff = t.done && !!progressOf(t)?.met;  // unticked although met: don't re-tick it
+  }
+  updateDoc(doc(tasksCol(), id), change)
     .catch(e => { console.error(e); toast("Couldn't update that task."); });
 }
 
@@ -272,7 +336,8 @@ function startEdit(id) {
   const t = state.tasks.find(x => x.id === id);
   if (!t) return;
   state.editingId = id; state.deletingId = null;
-  state.editDraft = { text: t.text, repeat: repeatValue(routineOf(t)) };
+  state.editDraft = { text: t.text, repeat: repeatValue(routineOf(t)),
+                     link: t.link?.measure || "none", target: t.link?.target || "" };
   render();
   const input = document.getElementById("edit-input");
   if (input) { input.focus(); input.setSelectionRange(input.value.length, input.value.length); }
@@ -280,20 +345,28 @@ function startEdit(id) {
 
 async function saveEdit() {
   const t = state.tasks.find(x => x.id === state.editingId);
-  const { text: raw, repeat } = state.editDraft || {};
+  const { text: raw, repeat, link: measure, target: rawTarget } = state.editDraft || {};
   state.editingId = null; state.editDraft = null;
   if (!t) { render(); return; }
   const text = (raw || "").trim();
   if (!text) { render(); toast("A task needs some words."); return; }
+  const target = Math.round(Number(rawTarget));
+  if (measure !== "none" && !(target >= 1 && target <= 9999)) { render(); toast("Set a target of 1 or more."); return; }
+  const link = measure === "none" ? null : { app: "firma", measure, target };
+  const sameLink = (a, b) => (a?.measure || null) === (b?.measure || null) && (a?.target || null) === (b?.target || null);
+  const linkChanged = !sameLink(link, t.link);
   const r = routineOf(t), was = repeatValue(r);
   render();
   try {
-    if (text !== t.text) await updateDoc(doc(tasksCol(), t.id), { text });
+    const change = {};
+    if (text !== t.text) change.text = text;
+    if (linkChanged) Object.assign(change, { link, autoOff: false });
+    if (Object.keys(change).length) await updateDoc(doc(tasksCol(), t.id), change);
     if (r && repeat === "none") {
       await updateDoc(doc(routinesCol(), r.id), { active: false });
       await clearFuture(r.id, t.id);
-    } else if (r && (repeat !== was || text !== r.text)) {
-      await updateDoc(doc(routinesCol(), r.id), { text, days: daysFor(repeat, t) });
+    } else if (r && (repeat !== was || text !== r.text || !sameLink(link, r.link))) {
+      await updateDoc(doc(routinesCol(), r.id), { text, days: daysFor(repeat, t), link });
       await clearFuture(r.id, t.id);                 // upcoming copies are re-made from the new pattern
     } else if (!r && repeat !== "none") {
       // Save the pattern and link this task to it in one step, so the task counts as this day's
@@ -301,7 +374,7 @@ async function saveEdit() {
       const ref = doc(routinesCol()), batch = writeBatch(db);
       batch.set(ref, {
         text, kind: t.kind, days: daysFor(repeat, t), startDate: t.date, startWeek: t.week,
-        active: true, order: t.order || Date.now(), createdAt: serverTimestamp(), source: "utilis"
+        active: true, order: t.order || Date.now(), createdAt: serverTimestamp(), source: "utilis", link
       });
       batch.update(doc(tasksCol(), t.id), { routineId: ref.id });
       await batch.commit();
@@ -320,7 +393,7 @@ async function carryForward() {
     batch.set(doc(tasksCol()), {
       text: t.text, kind: t.kind, done: false, doneAt: null, week,
       date: t.kind === "day" ? today : null, order: Date.now() + i,
-      createdAt: serverTimestamp(), source: "utilis", carriedFrom: t.week
+      createdAt: serverTimestamp(), source: "utilis", carriedFrom: t.week, link: t.link || null
     });
     batch.update(doc(tasksCol(), t.id), { carriedTo: week });
   });
@@ -343,6 +416,7 @@ const ICON_PLUS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" st
 const ICON_EDIT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4"/></svg>';
 const ICON_REPEAT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 2l3 3-3 3M4 11V9a4 4 0 0 1 4-4h12M7 22l-3-3 3-3M20 13v2a4 4 0 0 1-4 4H4"/></svg>';
 const ICON_FORWARD = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
+const ICON_FIRMA = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 7v10M18 7v10M3 10v4M21 10v4M6 12h12"/></svg>';
 const ICON_LEFT ='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>';
 const ICON_RIGHT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
 
@@ -404,6 +478,14 @@ function taskHTML(t) {
       '<div class="edit-row">' +
         '<label class="edit-repeat">' + ICON_REPEAT + '<span class="sr-only">Repeat</span>' +
           '<select id="edit-repeat">' + repeatOptions(t, d.repeat) + '</select></label>' +
+        '<label class="edit-repeat">' + ICON_FIRMA + '<span class="sr-only">How it\'s ticked</span>' +
+          '<select id="edit-link">' + [["none", "Ticked by hand"], ...Object.entries(MEASURES).map(([k, m]) => [k, m.menu])]
+            .map(([v, label]) => '<option value="' + v + '"' + (v === d.link ? " selected" : "") + '>' + label + '</option>').join("") +
+          '</select></label>' +
+        (d.link === "none" ? "" :
+          '<label class="edit-target"><span>Target</span>' +
+            '<input id="edit-target" type="number" inputmode="numeric" min="1" max="9999" value="' + esc(d.target) + '">' +
+            '<span>' + esc(MEASURES[d.link].unit(Number(d.target)) + (t.kind === "day" ? " that day" : " this week")) + '</span></label>') +
         '<button type="button" class="link-btn muted" data-act="cancelEdit">Cancel</button>' +
         '<button type="submit" class="save-btn">Save</button>' +
       '</div></form>';
@@ -417,10 +499,13 @@ function taskHTML(t) {
         '<button class="link-btn muted" data-act="cancelDel">Cancel</button>' +
       '</div></div>';
   }
-  const r = routineOf(t);
-  const meta = r ? '<span class="task-meta">' + ICON_REPEAT + esc(repeatLabel(r)) + '</span>'
+  const r = routineOf(t), p = progressOf(t);
+  const metas = (p ? '<span class="task-meta' + (p.met ? " met" : "") + '">' + ICON_FIRMA +
+        esc(p.value + " of " + p.target + " " + MEASURES[t.link.measure].unit(p.target)) + '</span>' : "") +
+    (r ? '<span class="task-meta">' + ICON_REPEAT + esc(repeatLabel(r)) + '</span>'
     : t.carriedTo ? '<span class="task-meta">' + ICON_FORWARD + 'Moved to the next week</span>'
-    : t.carriedFrom ? '<span class="task-meta">' + ICON_FORWARD + 'From last week</span>' : "";
+    : t.carriedFrom ? '<span class="task-meta">' + ICON_FORWARD + 'From last week</span>' : "");
+  const meta = metas ? '<span class="task-metas">' + metas + '</span>' : "";
   return '<div class="task' + (t.done ? " done" : "") + (t.carriedTo ? " carried" : "") + '">' +
     '<button class="task-toggle" data-act="toggle" data-id="' + id + '" aria-pressed="' + !!t.done + '" aria-label="' + (t.done ? "Mark not done: " : "Mark done: ") + esc(t.text) + '">' +
       '<span class="check">' + ICON_CHECK + '</span><span class="task-body"><span class="task-text">' + esc(t.text) + '</span>' + meta + '</span>' +
@@ -561,9 +646,16 @@ document.getElementById("app-main").addEventListener("click", e => {
 document.getElementById("app-main").addEventListener("input", e => {
   if (e.target.classList.contains("add-input")) state.drafts[e.target.id.slice(4)] = e.target.value;
   if (e.target.id === "edit-input" && state.editDraft) state.editDraft.text = e.target.value;
+  if (e.target.id === "edit-target" && state.editDraft) state.editDraft.target = e.target.value;
 });
 document.getElementById("app-main").addEventListener("change", e => {
   if (e.target.id === "edit-repeat" && state.editDraft) state.editDraft.repeat = e.target.value;
+  if (e.target.id === "edit-link" && state.editDraft) {
+    const d = state.editDraft, t = state.tasks.find(x => x.id === state.editingId);
+    d.link = e.target.value;
+    if (d.link !== "none" && t) d.target = suggestTarget(d.text, d.link, t.kind);
+    render();
+  }
 });
 
 document.getElementById("app-main").addEventListener("submit", e => {
@@ -786,7 +878,7 @@ async function doSignOut() {
     new Promise(r => setTimeout(() => r(false), 3000))
   ]);
   if (!synced && !confirm("Some changes haven't synced yet because you're offline. If you sign out now they'll be lost. Sign out anyway?")) return;
-  [unsubscribeTasks, unsubscribePrev, unsubscribeRoutines].forEach(u => u && u());
+  [unsubscribeTasks, unsubscribePrev, unsubscribeRoutines, unsubscribeWorkouts].forEach(u => u && u());
   Object.keys(localStorage).filter(k => k.startsWith("utilis_")).forEach(k => localStorage.removeItem(k));
   await signOut(auth);
   // The next person on this device must not be able to read this person's cached data

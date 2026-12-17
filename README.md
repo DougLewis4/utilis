@@ -28,6 +28,7 @@ Each task is one document in `users/{uid}/tasks/{id}`:
 | `deleted` | `true` for a repeating task's copy removed with "Just this one" (kept, hidden, so it isn't made again) |
 | `carriedTo` | On last week's list: the week an unfinished task was moved to (it still counts as unfinished there) |
 | `carriedFrom` | On the new week's copy: the week it came from |
+| `link`, `autoDone`, `autoOff` | For goals that count from Firma (see below) |
 | `leftBehind` | `true` when last week's unfinished task was let go instead of moved |
 
 ### Repeating tasks
@@ -46,6 +47,16 @@ missing. Copies have fixed names (`r_<routine>_<date>` or `r_<routine>_<week>`) 
 if no device has made them already, so two devices can't double up. Changing a pattern removes its
 upcoming unfinished copies, which are then re-made from the new pattern; finished copies and copies
 removed with "Just this one" are never touched.
+
+### Goals that count from Firma
+
+A task can be linked to Firma in its edit box ("Counts Firma workouts" or "Counts Firma cardio
+minutes") with a target. It's stored on the task as `link: { app: "firma", measure: "workouts" |
+"cardio", target }`. Utilis reads (never writes) `users/{uid}/workouts` for the week on screen:
+day tasks count that day, weekly goals count the whole week. It shows "3 of 4 workouts" and ticks
+the task when the target is met (`autoDone: true`), unticking it again if a workout is deleted.
+Ticking by hand always wins: `autoOff: true` marks a met goal the user unticked, so it isn't
+re-ticked. Repeating and carried-forward tasks keep their link.
 
 ### Carrying tasks forward
 
