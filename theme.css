@@ -1,0 +1,33 @@
+/* ── Shared theme ─────────────────────────────────────────────
+   The look shared by every app in the family (Vitruvius, Cadence, …).
+   Same names and values as the :root block in Vitruvius's styles.css, so a
+   rebrand is one edit here once both apps load this file from one place.
+   Apps style their own screens with these names — never raw hex codes. */
+:root {
+  --bg-base:        #0B0C0E;
+  --bg-main:        #0B0C0E;
+  --bg-card:        #15171A;
+  --bg-card-hover:  #1C1F23;
+  --bg-input:       #1C1F23;
+  --accent:         #E08A45;
+  --accent-hover:   #F0A266;
+  --accent-dim:     rgba(224, 138, 69, 0.14);
+  --accent-border:  rgba(224, 138, 69, 0.35);
+  --on-accent:      #0B0C0E;
+  --text-primary:   #F2F1EE;
+  --text-secondary: #B4B7BC;
+  --text-muted:     #8B8F96;
+  --border:         #23262B;
+  --border-light:   #2C3036;
+  --success:        #5BC98A;
+  --danger:         #E0685A;
+  --warn:           #E08A45;
+  --header-h:       56px;
+  --nav-h:          68px;
+  --radius:         12px;
+  --radius-sm:      8px;
+  --radius-lg:      16px;
+  --ff-body:        'IBM Plex Sans', system-ui, sans-serif;
+  --ff-display:     'Barlow Condensed', system-ui, sans-serif;
+  --ff-serif:       'Cormorant Garamond', Georgia, serif;
+}

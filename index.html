@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Cadence — Weekly Tasks</title>
+  <link rel="manifest" href="manifest.json?v=1">
+  <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=1">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=1">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Cadence">
+  <meta name="theme-color" content="#0B0C0E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Cormorant+Garamond:ital,wght@1,500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="theme.css?v=1">
+  <link rel="stylesheet" href="styles.css?v=1">
+</head>
+<body>
+
+  <!-- Phone header (hidden on wide screens, where the sidebar takes over) -->
+  <header class="app-header">
+    <span class="app-logo">Cadence</span>
+    <div class="header-right">
+      <span class="header-date" id="header-date"></span>
+      <button class="account-btn" id="account-btn" aria-label="Account" aria-haspopup="true" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <div class="account-menu hidden" id="account-menu" role="menu"></div>
+  <div class="offline-banner" id="offline-banner" role="status" hidden>You're offline — changes will sync when you reconnect</div>
+
+  <div class="shell">
+    <!-- Desktop sidebar -->
+    <aside class="sidebar">
+      <span class="app-logo">Cadence</span>
+      <nav class="side-nav" aria-label="Main">
+        <button class="side-link" data-screen="tasks">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M3.5 6l1.2 1.2L6.8 5M3.5 12l1.2 1.2 2.1-2.2M3.5 18l1.2 1.2 2.1-2.2"/></svg>
+          Tasks
+        </button>
+        <button class="side-link" data-screen="progress">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 20V13M12 20V5M19 20v-9"/></svg>
+          Progress
+        </button>
+        <a class="side-link" href="../health-tracker/">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9v6M18 9v6M3 11v2M21 11v2M6 12h12"/></svg>
+          Vitruvius
+        </a>
+      </nav>
+      <div id="ring-side"></div>
+      <div class="side-account" id="side-account"></div>
+    </aside>
+
+    <main class="app-main" id="app-main" tabindex="-1"></main>
+  </div>
+
+  <!-- Phone bottom navigation -->
+  <nav class="bottom-nav" aria-label="Main">
+    <button class="nav-btn" data-screen="tasks">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M3.5 6l1.2 1.2L6.8 5M3.5 12l1.2 1.2 2.1-2.2M3.5 18l1.2 1.2 2.1-2.2"/></svg>
+      <span>Tasks</span>
+    </button>
+    <button class="nav-btn" data-screen="progress">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 20V13M12 20V5M19 20v-9"/></svg>
+      <span>Progress</span>
+    </button>
+  </nav>
+
+  <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
+  <div class="auth-screen hidden" id="auth-screen"></div>
+  <div class="boot" id="boot" aria-label="Loading"><span class="app-logo">Cadence</span></div>
+
+  <script type="module" src="app.js?v=1"></script>
+  <script>
+    if ("serviceWorker" in navigator && location.protocol === "https:") {
+      navigator.serviceWorker.register("sw.js").catch(() => {});
+    }
+  </script>
+</body>
+</html>
