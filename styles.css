@@ -453,7 +453,9 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
   /* A small handle so the card reads as something you can pull */
   .atrium-card::before { content: ""; position: absolute; top: 9px; left: 50%; width: 38px; height: 4px; margin-left: -19px; border-radius: 2px; background: rgba(255,255,255,.16); }
   .atrium-on .app-header { background: transparent; border-bottom-color: transparent; transition: background .3s, border-color .3s; }
-  .atrium-on.scrolled .app-header { background: rgba(11,12,14,.94); border-bottom-color: var(--border); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+  /* No blur filter on the header: on iPhone Safari a blur switched on and off as you scroll can be
+     left behind on the bar and smear the logo and icon. At 96% dark it looks the same without one. */
+  .atrium-on.scrolled .app-header { background: rgba(11,12,14,.96); border-bottom-color: var(--border); }
   /* A slimmer progress card, so the list starts higher */
   .ring-card.ring-main { gap: 22px; justify-content: center; }   /* ring and label sit together in the middle */
   .ring-card.ring-main .ring { width: 120px; height: 120px; }
