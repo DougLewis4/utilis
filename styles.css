@@ -149,6 +149,27 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 .segmented button[aria-selected="true"] { background: var(--border-light); color: var(--text-primary); }
 
 /* ── Day strip ──────────────────────────────────────────────── */
+.days-row { display: flex; align-items: stretch; gap: 6px; }
+/* The days slide inside their own row (so they never pass over the arrows), each a moment after
+   the one before, in the direction of travel */
+.days { overflow: hidden; }
+.days.slide-next > *, .days.slide-prev > *, .days-week.slide-next, .days-week.slide-prev {
+  animation: daysIn .26s cubic-bezier(0.22, 1, 0.36, 1) calc(var(--slide-delay, 0s) + var(--i, 0) * 10ms) both; }
+.slide-next { --from: 48px; }
+.slide-prev { --from: -48px; }
+.days > :nth-child(2) { --i: 1; } .days > :nth-child(3) { --i: 2; } .days > :nth-child(4) { --i: 3; }
+.days > :nth-child(5) { --i: 4; } .days > :nth-child(6) { --i: 5; } .days > :nth-child(7) { --i: 6; }
+.slide-prev > :nth-child(1) { --i: 6; } .slide-prev > :nth-child(2) { --i: 5; } .slide-prev > :nth-child(3) { --i: 4; }
+.slide-prev > :nth-child(5) { --i: 2; } .slide-prev > :nth-child(6) { --i: 1; } .slide-prev > :nth-child(7) { --i: 0; }
+@keyframes daysIn { from { transform: translateX(var(--from)); opacity: 0; } to { transform: none; opacity: 1; } }
+.days-row .days { flex: 1; min-width: 0; }
+.week-arrow { flex: 0 0 28px; display: flex; align-items: center; justify-content: center; border-radius: var(--radius-sm); color: var(--text-muted); }
+.week-arrow svg { width: 18px; height: 18px; }
+.week-arrow:hover { color: var(--text-primary); background: var(--bg-card); }
+.days-week { flex: 1; display: flex; align-items: center; justify-content: center; height: 52px; border-radius: var(--radius-sm); background: var(--bg-card);
+  font-size: 12px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--text-secondary); }
+/* Desktop: the arrows hang in the page margin so the days line up with the lists below */
+@media (min-width: 900px) { .days-row { margin: 0 -40px; } .week-arrow { flex-basis: 34px; } .week-arrow svg { width: 22px; height: 22px; } }
 .days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
 .day {
   height: 72px; border-radius: var(--radius); background: var(--bg-card); border: 1px solid var(--bg-card);
@@ -346,6 +367,22 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
   background: linear-gradient(90deg, #0B0C0E 0%, rgba(11,12,14,.6) 45%, rgba(11,12,14,0) 70%), linear-gradient(180deg, transparent 60%, rgba(11,12,14,.6));
 }
 .hero-text { position: relative; z-index: 1; padding: 0 28px 26px; }
+/* Desktop: no box. The statue takes only the right-hand third, running up to the very top of the
+   page and out to its right edge, and fades into the page on its left and bottom edges. The date,
+   arrows and quote sit on the plain page to its left. */
+@media (min-width: 900px) {
+  /* On very wide screens the page stops at 1180px; the extra margin carries the statue on to the
+     window's right edge anyway (248px is the sidebar) */
+  .atrium-hero { --statue-w: clamp(300px, 36%, 460px); background: none; border-radius: 0; height: 328px;
+    margin: -28px calc(-40px - max(0px, 100vw - 248px - 1180px)) 0 0; }
+  .atrium-hero img {
+    width: var(--statue-w);
+    -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 38%), linear-gradient(180deg, #000 62%, transparent 100%);
+    -webkit-mask-composite: source-in; mask-image: linear-gradient(90deg, transparent 0%, #000 38%), linear-gradient(180deg, #000 62%, transparent 100%); mask-composite: intersect;
+  }
+  .atrium-hero::after { display: none; }
+  .hero-text { padding: 0 calc(var(--statue-w) + 16px) 26px 0; }
+}
 .hero-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .hero-row .week-nav { flex-shrink: 0; display: flex; align-items: center; gap: 8px; }
 .hero-row .icon-btn { width: 36px; height: 36px; background: rgba(21,23,26,.7); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
@@ -354,7 +391,9 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 .hero-eyebrow svg { width: 15px; height: 15px; }
 .atrium-hero.sweep .hero-eyebrow { color: #D9B66F; }
 .hero-quote { font-family: var(--ff-serif); font-style: italic; font-weight: 500; font-size: 32px; line-height: 1.22; margin-top: 8px; max-width: 18em; text-shadow: 0 1px 16px rgba(0,0,0,.85); animation: quoteIn 1s .25s cubic-bezier(0.2, 0, 0.2, 1) both; }
-.hero-author { font-size: 10.5px; letter-spacing: .22em; text-transform: uppercase; color: #9A9DA3; margin-top: 8px; animation: quoteIn 1s .35s cubic-bezier(0.2, 0, 0.2, 1) both; }
+.hero-quote.long { font-size: 24px; }
+.hero-author { font-size: 10.5px; letter-spacing: .22em; text-transform: uppercase; color: #B4B6BB; margin-top: 8px; text-shadow: 0 1px 10px rgba(0,0,0,.9); animation: quoteIn 1s .35s cubic-bezier(0.2, 0, 0.2, 1) both; }
+.atrium-hero.settled img, .atrium-hero.settled .hero-quote, .atrium-hero.settled .hero-author { animation: none; }
 @keyframes heroIn { from { transform: scale(1.06); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes quoteIn { from { transform: translateY(8px); opacity: 0; } to { transform: none; opacity: 1; } }
 
@@ -362,8 +401,8 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 .atrium-card { display: contents; }
 
 /* Progress card: an orange wash, no summary line */
-.ring-card.ring-main { background: linear-gradient(115deg, rgba(224,138,69,.16), rgba(21,23,26,.92) 55%); border: 1px solid rgba(224,138,69,.22); }
-.ring-prog { transition: stroke-dashoffset 1s cubic-bezier(0.2, 0, 0.2, 1); }
+/* The progress ring at the top of the Tasks screen sits straight on the card: no box round it */
+.ring-card.ring-main { background: none; border: 0; padding: 4px 0; }
 
 /* Ticking a task: a short press and an orange flash */
 .task.just-done { animation: carve .6s ease; }
@@ -377,11 +416,15 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 @media (max-width: 899px) {
   .atrium-on { --hero-h: calc(340px + var(--header-h) + env(safe-area-inset-top, 0px)); --lip: 28px; }
   .atrium-on .app-main { padding: 0 20px; }
-  .atrium-hero { position: fixed; top: 0; left: 0; right: 0; z-index: 0; height: var(--hero-h); border-radius: 0; }
+  /* The statue runs on well below the card's top edge (--hero-extra), so its bottom edge never
+     shows round the card's corners or when Safari's toolbars resize the screen */
+  .atrium-on { --hero-extra: 160px; }
+  .atrium-hero { position: fixed; top: 0; left: 0; right: 0; z-index: 0; height: calc(var(--hero-h) + var(--hero-extra)); border-radius: 0; }
   .atrium-hero img { width: 100%; -webkit-mask-image: none; mask-image: none; transform: scale(calc(1 + var(--cover, 0) * .06)); transform-origin: 50% 30%; }
   .atrium-hero::after { background: linear-gradient(180deg, rgba(11,12,14,.6) 0%, rgba(11,12,14,0) 24%, rgba(11,12,14,.15) 50%, rgba(11,12,14,.6) 80%, rgba(11,12,14,.72) 100%); }
-  .hero-text { padding: 0 20px calc(var(--lip) + 22px); opacity: calc(1 - var(--cover, 0) * 1.4); transform: translateY(calc(var(--cover, 0) * -24px)); }
+  .hero-text { padding: 0 20px calc(var(--lip) + var(--hero-extra) + 22px); opacity: calc(1 - var(--cover, 0) * 1.4); transform: translateY(calc(var(--cover, 0) * -24px)); }
   .hero-quote { font-size: 25px; }
+  .hero-quote.long { font-size: 20px; }
   .atrium-card {
     display: flex; flex-direction: column; gap: 20px;
     position: relative; z-index: 1;
@@ -393,14 +436,19 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
     border-top: 1px solid rgba(255,255,255,.07);
     box-shadow: 0 -18px 40px rgba(0,0,0,.55);
   }
+  /* The card can't be pulled down past where it rests (no bounce that shows the bottom of the
+     statue). Gliding back to the top when you scroll up is done in app.js (settle). */
+  html.atrium-snap { overscroll-behavior-y: none; }
+  html.atrium-snap body { overscroll-behavior-y: none; }
   /* A small handle so the card reads as something you can pull */
   .atrium-card::before { content: ""; position: absolute; top: 9px; left: 50%; width: 38px; height: 4px; margin-left: -19px; border-radius: 2px; background: rgba(255,255,255,.16); }
   .atrium-on .app-header { background: transparent; border-bottom-color: transparent; transition: background .3s, border-color .3s; }
   .atrium-on.scrolled .app-header { background: rgba(11,12,14,.94); border-bottom-color: var(--border); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
   /* A slimmer progress card, so the list starts higher */
-  .ring-card.ring-main { padding: 14px 16px; gap: 16px; }
-  .ring-card.ring-main .ring { width: 76px; height: 76px; }
-  .ring-card.ring-main .ring-pct { font-size: 24px; }
+  .ring-card.ring-main { gap: 22px; }
+  .ring-card.ring-main .ring { width: 120px; height: 120px; }
+  .ring-card.ring-main .ring-pct { font-size: 36px; }
+  .ring-card.ring-main .ring-count { font-size: 30px; }
   .ring-card.ring-main .ring-sub { display: none; }
 }
 
@@ -421,6 +469,7 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
   padding: calc(env(safe-area-inset-top, 0px) + 56px) 28px calc(env(safe-area-inset-bottom, 0px) + 40px); }
 .atrium-welcome .mark { font-family: var(--ff-display); font-weight: 700; font-size: 14px; letter-spacing: .32em; text-transform: uppercase; color: #C9C7C1; }
 .atrium-welcome .q { font-family: var(--ff-serif); font-style: italic; font-weight: 500; font-size: 28px; line-height: 1.28; margin-top: 30px; text-shadow: 0 1px 14px rgba(0,0,0,.7); }
+.atrium-welcome .q.long { font-size: 22px; }
 .atrium-welcome .a { margin-top: 14px; font-size: 11px; letter-spacing: .2em; text-transform: uppercase; color: var(--accent); }
 .atrium-welcome .plan { margin-top: auto; width: 100%; background: rgba(21,23,26,.78); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); border: 1px solid var(--border-light); border-radius: 18px; padding: 16px; text-align: left; }
 .atrium-welcome .plan .eyebrow { margin-bottom: 8px; }
@@ -436,4 +485,19 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 
 @media (prefers-reduced-motion: reduce) {
   .atrium-hero img, .hero-quote, .hero-author, .burst-inner, .laurel-burst, .task.just-done { animation: none; }
+}
+
+/* The progress ring replays when you switch day or Daily / Weekly: the ring swells slightly
+   and settles while it fills, and the words beside it rise into place */
+.ring-prog { transition: stroke-dashoffset 1s cubic-bezier(0.33, 1, 0.68, 1); }
+.ring-pop .ring { animation: ringPop .7s cubic-bezier(0.34, 1.56, 0.64, 1) var(--pop-delay, 0s) both; }
+.ring-pop .ring-text > * { animation: ringWords .5s cubic-bezier(0.2, 0, 0.2, 1) var(--pop-delay, 0s) both; }
+.ring-pop .ring-text > *:nth-child(2) { animation-delay: calc(var(--pop-delay, 0s) + .06s); }
+@keyframes ringPop { 0% { transform: scale(.86) rotate(-12deg); opacity: .4; } 100% { transform: none; opacity: 1; } }
+@keyframes ringWords { from { transform: translateY(6px); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .ring-pop .ring, .ring-pop .ring-text > * { animation: none; } }
+
+/* Phones zoom in on any typing box with text smaller than 16px; keep them at 16px so they don't */
+@media (max-width: 899px) {
+  input, select, textarea { font-size: 16px !important; }
 }

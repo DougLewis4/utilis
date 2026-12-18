@@ -6,6 +6,8 @@ import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager
 import { getAuth, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword,
   sendEmailVerification, sendPasswordResetEmail, signOut }
   from "https://www.gstatic.com/firebasejs/12.12.1/firebase-auth.js";
+// The quote of the day is shared with Firma (edit the list in shared/quotes.js)
+import { dayNumber, morningQuote } from "../shared/quotes.js";
 
 // ── Firebase ─────────────────────────────────────────────────
 // The same Firebase project as Firma: one account, one invite list and one database for
@@ -431,22 +433,9 @@ const STATUES = [
   { src: "images/statue-boulder.webp", fx: "45%", fy: "30%" },
   { src: "images/statue-runner.webp",  fx: "62%", fy: "34%" }
 ];
-// On time and work; one a day
-const QUOTES = [
-  { text: "While we are postponing, life speeds by.", author: "Seneca" },
-  { text: "It is not that we have a short time to live, but that we waste a lot of it.", author: "Seneca" },
-  { text: "Begin at once to live, and count each separate day as a separate life.", author: "Seneca" },
-  { text: "If a man knows not to which port he sails, no wind is favorable.", author: "Seneca" },
-  { text: "Well-being is realized by small steps, but is truly no small thing.", author: "Zeno" },
-  { text: "Confine yourself to the present.", author: "Marcus Aurelius" },
-  { text: "First say to yourself what you would be; then do what you have to do.", author: "Epictetus" }
-];
-const SWEEP_QUOTE = { text: "No great thing is created suddenly.", author: "Epictetus" };   // every task of the day done
-const EMPTY_QUOTE = { text: "First say to yourself what you would be; then do what you have to do.", author: "Epictetus" };  // nothing planned
-// Days since 1970 in local time; Utilis starts two statues along from Firma so the apps differ on the same day
-const dayNumber = () => Math.floor((Date.now() - new Date().getTimezoneOffset() * 60000) / 86400000);
+// Utilis starts two statues along from Firma, so the two apps show different statues on the same day
 const statueOfDay = () => STATUES[(dayNumber() + 2) % STATUES.length];
-const quoteOfDay = () => QUOTES[dayNumber() % QUOTES.length];
+const quoteOfDay = morningQuote;                     // the same line Firma shows today
 const ICON_LAUREL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M12 20c-4-1-7-4.5-7-9.5M12 20c4-1 7-4.5 7-9.5M5.5 14.5l-2 .5M6.5 11l-2-.5M8 17.5l-1.5 1.5M18.5 14.5l2 .5M17.5 11l2-.5M16 17.5l1.5 1.5"/></svg>';
 
 // The statue header is kept between redraws (only its words change), so the picture never flickers
@@ -458,14 +447,16 @@ function updateHero(dayList) {
     heroEl.className = "atrium-hero";
     heroEl.dataset.src = statue.src;
     heroEl.style.setProperty("--fx", statue.fx); heroEl.style.setProperty("--fy", statue.fy);
+    // The statue fades in once, when the app opens; after that it stays put even if it's
+    // briefly taken off the page (going to Progress and back)
+    heroEl.addEventListener("animationend", e => { if (e.target.classList.contains("hero-author")) heroEl.classList.add("settled"); });
     heroEl.innerHTML = '<img src="' + statue.src + '" alt="">' +
       '<div class="hero-text"><div class="hero-row"><h1 class="hero-eyebrow"></h1><div class="week-nav"></div></div>' +
       '<p class="hero-quote"></p><div class="hero-author"></div></div>';
     heroKey = "";
   }
   const total = dayList.length, sweep = !state.loading && total > 0 && dayList.every(t => t.done);
-  const empty = !state.loading && total === 0;
-  const q = sweep ? SWEEP_QUOTE : empty ? EMPTY_QUOTE : quoteOfDay();
+  const q = quoteOfDay();                             // one quote all day, whichever day or list is showing
   const dayName = DAY_NAMES[isToday(state.dayIdx) ? todayIndex() : state.dayIdx];
   const eyebrow = sweep ? ICON_LAUREL + "A clean sweep" : esc(dayName) + " · " + weekRange(state.weekStart);
   const key = eyebrow + q.text;
@@ -475,13 +466,17 @@ function updateHero(dayList) {
     heroEl.querySelector(".hero-eyebrow").innerHTML = eyebrow;
     // Re-adding the quote replays its fade-in
     const quote = heroEl.querySelector(".hero-quote"), author = heroEl.querySelector(".hero-author");
-    quote.textContent = "“" + q.text + "”"; author.textContent = q.author;
-    [quote, author].forEach(el => { el.style.animation = "none"; void el.offsetWidth; el.style.animation = ""; });
+    const text = "“" + q.text + "”";
+    if (quote.textContent !== text) {                 // only a new quote (a new day) fades in again
+      const first = !quote.textContent;
+      quote.textContent = text; author.textContent = q.author;
+      quote.classList.toggle("long", q.text.length > 90);   // smaller type so long quotes fit
+      if (!first) [quote, author].forEach(el => { el.style.animation = "none"; void el.offsetWidth; el.style.animation = ""; });
+    }
   }
+  // The week arrows sit either side of the days; only the way back to this week stays up here
   heroEl.querySelector(".week-nav").innerHTML =
-    (isThisWeek() ? "" : '<button class="pill-btn" data-act="thisWeek">This week</button>') +
-    '<button class="icon-btn" data-act="prevWeek" aria-label="Previous week">' + ICON_LEFT + '</button>' +
-    '<button class="icon-btn" data-act="nextWeek" aria-label="Next week">' + ICON_RIGHT + '</button>';
+    isThisWeek() ? "" : '<button class="pill-btn" data-act="thisWeek">This week</button>';
 
   // A laurel when the day's last task is ticked (not when opening a finished day)
   if (!state.loading) {
@@ -534,11 +529,33 @@ function onScroll() {
   const on = document.body.classList.contains("atrium-on") && heroEl && phoneQuery.matches;
   if (!on) { document.body.classList.remove("scrolled"); heroEl?.style.removeProperty("--cover"); return; }
   const header = document.querySelector(".app-header").offsetHeight;
-  const travel = Math.max(1, heroEl.offsetHeight - 28 - header);
+  const card = document.querySelector("#app-main .atrium-card");
+  const travel = Math.max(1, (card ? card.getBoundingClientRect().top + scrollY : heroEl.offsetHeight - 28) - header);
   heroEl.style.setProperty("--cover", Math.min(1, Math.max(0, scrollY / travel)).toFixed(3));
   document.body.classList.toggle("scrolled", scrollY >= travel - 2);
+  return travel;
 }
-window.addEventListener("scroll", onScroll, { passive: true });
+
+// Snapping open: when you're heading back up and come to rest with the card partway down the
+// statue, it glides the rest of the way to the top. Scrolling down never snaps, and nothing
+// moves while your finger is still on the screen.
+let lastY = 0, headingUp = false, touching = false, settleTimer = null;
+function onScrollSettle() {
+  const y = scrollY;
+  if (y < lastY - 1) headingUp = true; else if (y > lastY + 1) headingUp = false;
+  lastY = y;
+  clearTimeout(settleTimer);
+  settleTimer = setTimeout(settle, 140);
+}
+function settle() {
+  if (touching || !headingUp || !document.body.classList.contains("atrium-on") || !phoneQuery.matches) return;
+  const travel = onScroll();
+  if (travel && scrollY > 0 && scrollY < travel - 2) window.scrollTo({ top: 0, behavior: "smooth" });
+}
+window.addEventListener("scroll", () => { onScroll(); onScrollSettle(); }, { passive: true });
+window.addEventListener("touchstart", () => { touching = true; clearTimeout(settleTimer); }, { passive: true });
+window.addEventListener("touchend", () => { touching = false; clearTimeout(settleTimer); settleTimer = setTimeout(settle, 140); }, { passive: true });
+window.addEventListener("touchcancel", () => { touching = false; }, { passive: true });
 phoneQuery.addEventListener("change", onScroll);
 
 // Morning screen: once a day on each device, a statue, the day's line and what's planned
@@ -554,7 +571,7 @@ function maybeWelcome() {
   el.setAttribute("role", "dialog"); el.setAttribute("aria-label", "Good morning");
   el.style.setProperty("--fx", statue.fx); el.style.setProperty("--fy", statue.fy);
   el.innerHTML = '<img src="' + statue.src + '" alt=""><div class="inner"><div class="mark">Utilis</div>' +
-    '<p class="q">“' + esc(q.text) + '”</p><div class="a">' + esc(q.author) + '</div>' +
+    '<p class="q' + (q.text.length > 90 ? " long" : "") + '">“' + esc(q.text) + '”</p><div class="a">' + esc(q.author) + '</div>' +
     '<div class="plan"><div class="eyebrow">Today · ' + (open.length ? open.length + " to do" : "nothing planned") + '</div><ul>' +
       (open.length ? open.slice(0, 4).map(t => '<li>' + esc(t.text) + '</li>').join("") + (open.length > 4 ? '<li class="more">+' + (open.length - 4) + ' more</li>' : "")
         : '<li>Add the first thing that matters.</li>') + '</ul></div>' +
@@ -584,17 +601,67 @@ function stats() {
            goalsDone: done(week), goalsTotal: week.length, perDay };
 }
 
+// The progress ring. The sidebar one always shows the week. The one at the top of the Tasks
+// screen follows the Daily / Weekly switch: the chosen day's tasks, or every task in the week.
+function ringFigures(s, stacked) {
+  if (!stacked && state.scope === "day") {
+    const d = s.perDay[state.dayIdx], date = addDays(state.weekStart, state.dayIdx);
+    return { done: d.done, total: d.total, pct: d.pct, key: "day" + ymd(date),
+      label: isToday(state.dayIdx) ? "Today" : DAY_NAMES[state.dayIdx],   // the date is in the header above
+      aria: "Progress for the day" };
+  }
+  return { done: s.finished, total: s.total, pct: s.weekPct, key: "week" + ymd(state.weekStart),
+    label: isThisWeek() ? "This week" : "That week", aria: "Weekly progress" };
+}
+const RING_LEN = 326.73;
+const ringOffset = p => (RING_LEN * (1 - p / 100)).toFixed(2);
 function ringHTML(s, stacked) {
-  const offset = (326.73 * (1 - s.weekPct / 100)).toFixed(2);
-  return '<section class="ring-card' + (stacked ? " stacked" : " ring-main") + '" aria-label="Weekly progress">' +
+  const f = ringFigures(s, stacked);
+  return '<section class="ring-card' + (stacked ? " stacked" : " ring-main") + '" aria-label="' + f.aria + '" data-key="' + f.key + '" data-pct="' + f.pct + '">' +
     '<div class="ring"><svg viewBox="0 0 120 120" aria-hidden="true">' +
       '<circle cx="60" cy="60" r="52" fill="none" stroke="var(--border)" stroke-width="8"/>' +
-      '<circle class="ring-prog" cx="60" cy="60" r="52" fill="none" stroke="var(--accent)" stroke-width="8" stroke-linecap="round" stroke-dasharray="326.73" stroke-dashoffset="' + offset + '" transform="rotate(-90 60 60)"/>' +
-    '</svg><div class="ring-center"><span class="ring-pct">' + s.weekPct + '%</span><span class="ring-sub">' + (stacked ? (isThisWeek() ? "This week" : "That week") : "Done") + '</span></div></div>' +
+      '<circle class="ring-prog" cx="60" cy="60" r="52" fill="none" stroke="var(--accent)" stroke-width="8" stroke-linecap="round" stroke-dasharray="' + RING_LEN + '" stroke-dashoffset="' + ringOffset(f.pct) + '" transform="rotate(-90 60 60)"/>' +
+    '</svg><div class="ring-center"><span class="ring-pct">' + f.pct + '%</span><span class="ring-sub">' + (stacked ? (isThisWeek() ? "This week" : "That week") : "Done") + '</span></div></div>' +
     '<div class="ring-text">' +
-      (stacked ? "" : '<span class="eyebrow">' + (isThisWeek() ? "This week" : "Week") + ' · ' + weekRange(state.weekStart) + '</span>') +
-      '<span class="ring-count">' + s.finished + ' of ' + s.total + ' tasks' + (stacked ? " done" : "") + '</span>' +
+      (stacked ? "" : '<span class="eyebrow">' + esc(f.label) + '</span>') +
+      '<span class="ring-count">' + f.done + ' of ' + f.total + (f.total === 1 ? ' task' : ' tasks') + (stacked ? " done" : "") + '</span>' +
     '</div></section>';
+}
+
+// The ring replays: from empty when you switch to another day or to Weekly, from where it
+// was when a tick changes the number; the percentage counts along with it. The animation is
+// driven step by step against whatever ring is on screen, so a redraw midway doesn't cut it short.
+const RING_MS = 1000, POP_MS = 700;
+let ringAnim = null;   // { key, from, to, start, viewStart }
+const ringEase = t => 1 - Math.pow(1 - t, 3);
+const ringValueAt = (a, now) => a.from + (a.to - a.from) * ringEase(Math.min(1, (now - a.start) / RING_MS));
+function animateRing() {
+  const card = document.querySelector("#app-main .ring-main");
+  if (!card) return;
+  const key = card.dataset.key, to = Number(card.dataset.pct), now = performance.now();
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) { ringAnim = { key, from: to, to, start: 0, viewStart: 0 }; return; }
+  if (!ringAnim || ringAnim.key !== key) ringAnim = { key, from: 0, to, start: now, viewStart: now };
+  else if (ringAnim.to !== to) ringAnim = { ...ringAnim, from: ringValueAt(ringAnim, now), to, start: now };
+  const a = ringAnim;
+  // A new view: the ring swells and settles, the words rise in (picked up partway after a redraw)
+  if (now - a.viewStart < POP_MS) {
+    card.classList.add("ring-pop");
+    card.style.setProperty("--pop-delay", -Math.round(now - a.viewStart) + "ms");
+  }
+  if (now - a.start >= RING_MS) return;
+  const step = () => {
+    if (ringAnim !== a) return;                       // a newer animation took over
+    const t = performance.now(), v = ringValueAt(a, t);
+    const c = document.querySelector("#app-main .ring-main");
+    if (c && c.dataset.key === a.key) {
+      const prog = c.querySelector(".ring-prog");
+      prog.style.transition = "none";
+      prog.setAttribute("stroke-dashoffset", ringOffset(v));
+      c.querySelector(".ring-pct").textContent = Math.round(v) + "%";
+    }
+    if (t - a.start < RING_MS) setTimeout(step, 16);
+  };
+  step();
 }
 
 function weekHeadHTML(title) {
@@ -722,7 +789,14 @@ function tasksScreen(s) {
       '<button role="tab" data-act="scope" data-scope="week" aria-selected="' + (state.scope === "week") + '">Weekly goals</button>' +
     '</div>' +
     (state.error ? errorHTML() : "") +
-    '<div class="days' + (state.scope === "week" ? " hide-on-phone" : "") + '">' + days + '</div>' +
+    // Week arrows at either end of the days. On a phone showing weekly goals the days are hidden,
+    // so the week's dates sit between the arrows instead.
+    '<div class="days-row">' +
+      '<button class="week-arrow" data-act="prevWeek" aria-label="Previous week">' + ICON_LEFT + '</button>' +
+      '<div class="days' + (state.scope === "week" ? " hide-on-phone" : "") + '">' + days + '</div>' +
+      (state.scope === "week" ? '<div class="days-week phone-only">' + (isThisWeek() ? "This week · " : "") + weekRange(state.weekStart) + '</div>' : "") +
+      '<button class="week-arrow" data-act="nextWeek" aria-label="Next week">' + ICON_RIGHT + '</button>' +
+    '</div>' +
     '<div class="panels">' + panelHTML("day", dayTitle, dayList) + panelHTML("week", "Weekly goals", weekList) + '</div>';
 }
 
@@ -751,14 +825,20 @@ function render() {
   const s = stats();
   const onTasks = state.screen === "tasks";
   document.body.classList.toggle("atrium-on", onTasks);
+  document.documentElement.classList.toggle("atrium-snap", onTasks);   // phone: no bounce past the top
   if (onTasks) {
-    main.innerHTML = '<div class="atrium-card">' + tasksScreen(s) + '</div>';
+    // Only the card is redrawn: the statue stays on the page untouched, so it never flickers or
+    // replays its fade-in when you switch Daily / Weekly, change day or tick a task
     updateHero(state.tasks.filter(t => t.kind === "day" && t.date === dayDate(state.dayIdx)));
-    main.prepend(heroEl);
+    if (heroEl.parentNode !== main) { main.innerHTML = ""; main.append(heroEl); }
+    [...main.children].forEach(el => { if (el !== heroEl) el.remove(); });
+    heroEl.insertAdjacentHTML("afterend", '<div class="atrium-card">' + tasksScreen(s) + '</div>');
   } else {
     main.innerHTML = progressScreen(s);
   }
   document.getElementById("ring-side").innerHTML = ringHTML(s, true);
+  animateRing();
+  slideDays();
   document.querySelectorAll("[data-screen]").forEach(b => {
     const on = b.dataset.screen === state.screen;
     b.classList.toggle("active", on);
@@ -773,7 +853,24 @@ function render() {
 }
 
 // ── Interaction ──────────────────────────────────────────────
+// Changing week slides the days across: in from the right going forward, from the left going back.
+// The app redraws a few times while the new week loads, so each redraw picks the slide up where it
+// had got to rather than starting it again.
+const SLIDE_MS = 340;   // the slide plus the ripple across the days
+let weekSlide = null;   // { dir: 1 forward / -1 back, start }
+function slideDays() {
+  if (!weekSlide) return;
+  const t = performance.now() - weekSlide.start;
+  if (t >= SLIDE_MS) { weekSlide = null; return; }
+  document.querySelectorAll("#app-main .days, #app-main .days-week").forEach(el => {
+    el.classList.add(weekSlide.dir > 0 ? "slide-next" : "slide-prev");
+    el.style.setProperty("--slide-delay", -Math.round(t) + "ms");
+  });
+}
+
 function setWeek(start) {
+  const dir = Math.sign(start - state.weekStart);
+  if (dir && !matchMedia("(prefers-reduced-motion: reduce)").matches) weekSlide = { dir, start: performance.now() };
   state.weekStart = start;
   state.dayIdx = isThisWeek() ? todayIndex() : 0;
   watchWeek();
