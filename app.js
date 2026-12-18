@@ -7,7 +7,7 @@ import { getAuth, onAuthStateChanged, createUserWithEmailAndPassword, signInWith
   sendEmailVerification, sendPasswordResetEmail, signOut }
   from "https://www.gstatic.com/firebasejs/12.12.1/firebase-auth.js";
 // The quote of the day is shared with Firma (edit the list in shared/quotes.js)
-import { dayNumber, morningQuote } from "../shared/quotes.js";
+import { dayNumber, morningQuote, statueNumber } from "../shared/quotes.js?v=2";   // ?v= makes offline copies fetch the new version
 
 // ── Firebase ─────────────────────────────────────────────────
 // The same Firebase project as Firma: one account, one invite list and one database for
@@ -434,7 +434,7 @@ const STATUES = [
   { src: "images/statue-runner.webp",  fx: "62%", fy: "34%" }
 ];
 // Utilis starts two statues along from Firma, so the two apps show different statues on the same day
-const statueOfDay = () => STATUES[(dayNumber() + 2) % STATUES.length];
+const statueOfDay = () => STATUES[statueNumber(STATUES.length)];   // same statue as Firma (shared/quotes.js)
 const quoteOfDay = morningQuote;                     // the same line Firma shows today
 const ICON_LAUREL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M12 20c-4-1-7-4.5-7-9.5M12 20c4-1 7-4.5 7-9.5M5.5 14.5l-2 .5M6.5 11l-2-.5M8 17.5l-1.5 1.5M18.5 14.5l2 .5M17.5 11l2-.5M16 17.5l1.5 1.5"/></svg>';
 
