@@ -965,9 +965,6 @@ function updateOnline() { document.getElementById("offline-banner").hidden = nav
 window.addEventListener("online", updateOnline);
 window.addEventListener("offline", updateOnline);
 
-document.getElementById("header-date").textContent =
-  new Date().toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }).replace(",", " ·");
-
 // ── Accounts (same flow and same accounts as Firma) ──────
 let authMode = "signin";
 const AUTH_ERRORS = {
