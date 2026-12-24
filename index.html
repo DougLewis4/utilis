@@ -1,85 +1,280 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>Utilis — Weekly Tasks</title>
-  <link rel="manifest" href="manifest.json?v=1">
-  <link rel="icon" href="favicon.ico?v=1" sizes="any">
-  <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=1">
-  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=1">
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="Utilis">
-  <meta name="theme-color" content="#0B0C0E">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Cormorant+Garamond:ital,wght@1,500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="../shared/theme.css">
-  <link rel="stylesheet" href="styles.css?v=21">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Vitruvius has moved</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0B0C0E">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<!-- The only places this page may load from or talk to -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https://www.gstatic.com/firebasejs/; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self'; connect-src 'self' https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com; form-action 'none'; base-uri 'none'">
+<link rel="icon" href="favicon.ico">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+  :root { --bg:#0B0C0E; --card:#15171A; --input:#1C1F23; --accent:#E08A45; --text:#F2F1EE; --soft:#B4B7BC; --muted:#8B8F96; --line:#2C3036; --good:#5BC98A; --bad:#E0685A; }
+  * { box-sizing:border-box; margin:0; }
+  [hidden] { display:none !important; }
+  body { background:var(--bg); color:var(--text); font:400 16px/1.55 "IBM Plex Sans",system-ui,sans-serif; min-height:100dvh;
+    padding:max(48px,calc(env(safe-area-inset-top) + 24px)) 24px calc(env(safe-area-inset-bottom) + 40px); }
+  main { max-width:400px; margin:0 auto; }
+  .mark { display:block; width:72px; height:72px; margin:0 auto 28px; }
+  h1 { font:600 34px/1.1 "Barlow Condensed","IBM Plex Sans",sans-serif; text-align:center; text-wrap:balance; }
+  .lead { color:var(--soft); text-align:center; margin:12px 0 28px; }
+  button, .go { display:block; width:100%; min-height:48px; padding:12px 16px; border-radius:999px; border:1px solid transparent; font-family:inherit; font-size:16px; font-weight:600; line-height:1.4; text-align:center; text-decoration:none; cursor:pointer; }
+  .main, .done .go { background:var(--accent); color:var(--bg); }
+  .go { color:var(--text); border-color:var(--line); }   /* stays quiet until this device is clear */
+  .plain { background:none; color:var(--text); border-color:var(--line); margin-top:12px; }
+  .quiet { background:none; color:var(--muted); font-weight:500; font-size:14px; margin-top:4px; }
+  :focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+  .card { background:var(--card); border-radius:12px; padding:20px; margin-bottom:24px; }
+  .card h2 { font-size:17px; font-weight:600; line-height:1.35; margin-bottom:6px; }
+  .card p { color:var(--soft); font-size:15px; }
+  .card.good h2 { color:var(--good); } .card.bad h2 { color:var(--bad); }
+  .card > * + .main, .card form { margin-top:16px; }
+  label { display:block; font-size:14px; color:var(--soft); margin:12px 0 6px; }
+  input { width:100%; min-height:48px; padding:10px 14px; border-radius:8px; border:1px solid var(--line); background:var(--input); color:var(--text); font:inherit; }
+  form .main { margin-top:18px; }
+  .err { color:var(--bad); font-size:14px; margin-top:10px; }
+  pre { white-space:pre-wrap; overflow-wrap:anywhere; font:inherit; font-size:15px; background:var(--input); border-radius:8px; padding:12px 14px; margin-top:14px; user-select:text; -webkit-user-select:text; }
+  .steps { color:var(--soft); font-size:15px; padding-left:20px; margin-top:28px; }
+  .steps li + li { margin-top:8px; } .steps b { color:var(--text); font-weight:500; }
+</style>
 </head>
 <body>
+<main>
+  <svg class="mark" viewBox="0 0 72 72" fill="none" aria-hidden="true"><rect x="9" y="15" width="54" height="54" stroke="#F2F1EE" stroke-width="3"/><circle cx="36" cy="36" r="33" stroke="#E08A45" stroke-width="3"/></svg>
+  <h1>Vitruvius has moved</h1>
+  <p class="lead" id="lead"></p>
 
-  <!-- Phone header (hidden on wide screens, where the sidebar takes over) -->
-  <header class="app-header">
-    <span class="app-logo">Utilis</span>
-    <div class="header-right">
-      <button class="account-btn" id="account-btn" aria-label="Account" aria-haspopup="true" aria-expanded="false">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>
-        </svg>
-      </button>
-    </div>
-  </header>
+  <section class="card" id="card" aria-live="polite">
+    <h2 id="title">Checking this device…</h2>
+    <p id="text">Keep this page open for a moment.</p>
+    <pre id="draft" hidden></pre>
+    <form id="signin" hidden>
+      <label for="email">Email</label>
+      <input id="email" type="email" autocomplete="username" required>
+      <label for="password">Password</label>
+      <input id="password" type="password" autocomplete="current-password" required>
+      <p class="err" id="err" role="alert" hidden></p>
+      <button class="main" id="signin-go">Sign in and send them</button>
+    </form>
+    <button class="main" id="do" type="button" hidden></button>
+    <button class="quiet" id="alt" type="button" hidden></button>
+  </section>
 
-  <div class="account-menu hidden" id="account-menu" role="menu"></div>
-  <div class="offline-banner" id="offline-banner" role="status" hidden>You're offline — changes will sync when you reconnect</div>
+  <a class="go" id="go" href="https://vitruvius.douglewis.io/">Open vitruvius.douglewis.io</a>
+  <button class="plain" id="copy" type="button">Copy the address</button>
+  <ol class="steps">
+    <li><b>On your phone,</b> open Safari or Chrome and go to vitruvius.douglewis.io.</li>
+    <li>Sign in with the same email and password. Your history is already there.</li>
+    <li>Use the Share or menu button to add it to your home screen.</li>
+    <li>Once this page says the device is clear, delete this old icon.</li>
+  </ol>
+</main>
 
-  <div class="shell">
-    <!-- Desktop sidebar -->
-    <aside class="sidebar">
-      <span class="app-logo">Utilis</span>
-      <nav class="side-nav" aria-label="Main">
-        <button class="side-link" data-screen="tasks">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M3.5 6l1.2 1.2L6.8 5M3.5 12l1.2 1.2 2.1-2.2M3.5 18l1.2 1.2 2.1-2.2"/></svg>
-          Tasks
-        </button>
-        <button class="side-link" data-screen="progress">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 20V13M12 20V5M19 20v-9"/></svg>
-          Progress
-        </button>
-        <a class="side-link" href="../health-tracker/">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9v6M18 9v6M3 11v2M21 11v2M6 12h12"/></svg>
-          Firma
-        </a>
-      </nav>
-      <div id="ring-side"></div>
-      <div class="side-account" id="side-account"></div>
-    </aside>
+<script type="module">
+// The "We've moved" page. The same file replaces the old Vitruvius, Firma and Utilis pages, which share one
+// sign-in and one saved database on each device. In order, and never clearing before the first two are done:
+//   1. send anything saved on this device that never reached the database
+//   2. show a half-finished workout, which exists only on this device
+//   3. sign out, and clear what the three old apps saved here
+// Other sites live at this address too, so only names that belong to the old apps are ever removed.
 
-    <main class="app-main" id="app-main" tabindex="-1"></main>
-  </div>
+const FIREBASE = "https://www.gstatic.com/firebasejs/12.12.1/firebase-";   // same version as the old apps: same saved format
+const PROJECT = "fitness-tracker-11a95";
+const SAVED_DB = `firestore/[DEFAULT]/${PROJECT}/main`;
+const KEYS = ["workout_draft", "workout_started_at", "bike_timer", "progress_ex", "welcome_seen", "legacy_import_done", "access_ok", "daily_quote"];
+const KEY_STARTS = ["whoop_", "vitruvius_", "utilis_", "cadence_"];   // Utilis was first called Cadence
+const CACHE_STARTS = ["vitruvius-app-", "vitruvius-one-", "utilis-app-", "cadence-app-"];
+const APP_FOLDERS = ["/health-tracker/", "/vitruvius/", "/utilis/", "/cadence/"];
 
-  <!-- Phone bottom navigation -->
-  <nav class="bottom-nav" aria-label="Main">
-    <button class="nav-btn" data-screen="tasks">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M3.5 6l1.2 1.2L6.8 5M3.5 12l1.2 1.2 2.1-2.2M3.5 18l1.2 1.2 2.1-2.2"/></svg>
-      <span>Tasks</span>
-    </button>
-    <button class="nav-btn" data-screen="progress">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 20V13M12 20V5M19 20v-9"/></svg>
-      <span>Progress</span>
-    </button>
-  </nav>
+const $ = id => document.getElementById(id);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const plural = (n, one, many) => n === 1 ? "1 " + one : n + " " + many;
 
-  <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
-  <div class="auth-screen hidden" id="auth-screen"></div>
-  <div class="boot" id="boot" aria-label="Loading"><span class="app-logo">Utilis</span></div>
+const old = location.pathname.startsWith("/health-tracker/") ? "Firma" : location.pathname.startsWith("/utilis/") ? "Utilis" : "";
+$("lead").textContent = old ? `${old} is now part of Vitruvius, at its own address.` : "It now has its own address.";
+// A WHOOP sign-in started before the move can land here with a code in the address: drop it
+if (location.search) history.replaceState(null, "", location.pathname);
 
-  <script type="module" src="app.js?v=16"></script>
-  <script>
-    if ("serviceWorker" in navigator && location.protocol === "https:") {
-      navigator.serviceWorker.register("sw.js").catch(() => {});
+$("copy").onclick = async () => {
+  try { await navigator.clipboard.writeText("https://vitruvius.douglewis.io/"); $("copy").textContent = "Copied"; }
+  catch (e) { $("copy").textContent = "vitruvius.douglewis.io"; }
+};
+
+// Fill the card. Returns a promise of which button was pressed, if it has any.
+function show({ title, text, tone = "", draft = "", signin = false, main = "", alt = "" }) {
+  if ($("title").textContent !== title) $("title").textContent = title;
+  if ($("text").textContent !== text) $("text").textContent = text;
+  $("card").className = "card " + tone;
+  $("draft").hidden = !draft; $("draft").textContent = draft;
+  $("signin").hidden = !signin; $("err").hidden = true;
+  $("do").hidden = !main; $("do").textContent = main;
+  $("alt").hidden = !alt; $("alt").textContent = alt;
+  return new Promise(r => { $("do").onclick = () => r("main"); $("alt").onclick = () => r("alt"); });
+}
+
+// ── What is on this device ───────────────────────────────────
+// Firebase's own notes about this database (which tabs were open, which changes were waiting)
+const firebaseKeys = () => Object.keys(localStorage).filter(k => k.startsWith("firestore_") && k.includes(PROJECT));
+const appKeys = () => Object.keys(localStorage).filter(k => KEYS.includes(k) || KEY_STARTS.some(s => k.startsWith(s)));
+
+// Read the waiting changes straight from the saved database: { user id: how many }.
+// Asking Firebase isn't enough, because it only knows about whoever is signed in now.
+async function unsent() {
+  if (indexedDB.databases && !(await indexedDB.databases()).some(d => d.name === SAVED_DB)) return {};
+  const db = await new Promise((ok, no) => {
+    const req = indexedDB.open(SAVED_DB);
+    let absent = false;
+    req.onupgradeneeded = () => { absent = true; req.transaction.abort(); };   // it didn't exist: don't create it
+    req.onsuccess = () => ok(req.result);
+    req.onerror = () => absent ? ok(null) : no(req.error);
+  });
+  if (!db) return {};
+  db.onversionchange = () => db.close();
+  try {
+    const rows = await new Promise((ok, no) => {
+      const req = db.transaction("mutations").objectStore("mutations").getAll();
+      req.onsuccess = () => ok(req.result); req.onerror = () => no(req.error);
+    });
+    const count = {};
+    for (const r of rows) if (r.userId) count[r.userId] = (count[r.userId] || 0) + 1;
+    return count;
+  } finally { db.close(); }
+}
+
+function draftText() {
+  let d; try { d = JSON.parse(localStorage.getItem("workout_draft")); } catch (e) {}
+  if (!d) return "";
+  const lines = Object.entries(d.exercises || {}).map(([name, sets]) => name + ": " +
+    ((Array.isArray(sets) ? sets : []).filter(s => s && (s.weight || s.reps)).map(s => `${s.weight || 0} × ${s.reps || "–"}${s.done ? " ✓" : ""}`).join(", ") || "no sets yet"));
+  if (d.cardio) lines.push("Bike: " + d.cardio + " minutes");
+  if (!lines.length) return "";
+  if (d.notes) lines.push("Notes: " + d.notes);
+  return (d.date ? d.date + "\n" : "") + lines.join("\n");
+}
+
+// ── Steps ────────────────────────────────────────────────────
+let fire;
+async function startFirebase() {
+  const [a, f, u] = await Promise.all(["app", "firestore", "auth"].map(n => import(FIREBASE + n + ".js")));
+  const app = a.initializeApp({ apiKey: "AIzaSyAPqZIbL4KQVmv_C1NqZ2-B3RmzS4mCj6g", authDomain: PROJECT + ".firebaseapp.com", projectId: PROJECT,
+    storageBucket: PROJECT + ".firebasestorage.app", messagingSenderId: "561252185881", appId: "1:561252185881:web:edb9d343ebeb324077f788" });
+  const db = f.initializeFirestore(app, { localCache: f.persistentLocalCache({ tabManager: f.persistentMultipleTabManager() }) });
+  const auth = u.initializeAuth(app, { persistence: [u.indexedDBLocalPersistence, u.browserLocalPersistence] });
+  /* test hook */
+  await auth.authStateReady();
+  return { f, u, db, auth };
+}
+
+const total = p => Object.values(p).reduce((a, b) => a + b, 0);
+
+// Send what belongs to the signed-in person. Never gives up; says so if it's taking long.
+async function send(uid) {
+  // Asking this is what makes Firebase connect and start sending. Its answer isn't trusted on its own: the saved
+  // queue is what counts. (Not enableNetwork(): at start-up that sets off a second sender, and the two collide.)
+  fire.f.waitForPendingWrites(fire.db).catch(() => {});
+  const began = Date.now();
+  for (;;) {
+    const n = (await unsent())[uid] || 0;
+    if (!n) return;
+    const waiting = plural(n, "unsent change", "unsent changes");
+    if (!navigator.onLine) show({ title: "You're offline", text: `This device has ${waiting}. Nothing has been deleted. Connect to the internet and this page will carry on by itself.` });
+    else if (Date.now() - began > 15000) show({ title: "Still trying to send", text: `${waiting[0].toUpperCase() + waiting.slice(1)} left. Nothing has been deleted. Keep this page open, or come back to it later.`, main: "Try again" }).then(() => location.reload());
+    else show({ title: `Sending ${waiting}`, text: "Keep this page open for a moment." });
+    if (!fire.auth.currentUser) return;   // signed out meanwhile: back to asking
+    await sleep(700);
+  }
+}
+
+// The changes belong to someone who isn't signed in here any more. Resolves to true to give them up.
+async function askSignIn(n) {
+  const waiting = plural(n, "change", "changes");
+  const pressed = show({ title: `${waiting[0].toUpperCase() + waiting.slice(1)} on this device ${n === 1 ? "was" : "were"} never sent`, signin: true, alt: "Delete without sending",
+    text: `You're signed out here. Sign in with the account you used in ${old || "the app"} to send ${n === 1 ? "it" : "them"} before this device is cleared.` });
+  const signedIn = new Promise(done => {
+    $("signin").onsubmit = async e => {
+      e.preventDefault(); $("signin-go").disabled = true; $("err").hidden = true;
+      try { await fire.u.signInWithEmailAndPassword(fire.auth, $("email").value.trim(), $("password").value); }
+      catch (e) {
+        $("err").textContent = e.code === "auth/network-request-failed" ? "Couldn't connect. Check your internet and try again."
+          : e.code === "auth/too-many-requests" ? "Too many tries. Wait a few minutes and try again."
+          : "That email and password don't match. You can reset your password at vitruvius.douglewis.io, then sign in here.";
+        $("err").hidden = false; $("signin-go").disabled = false; return;
+      }
+      $("password").value = ""; $("signin-go").disabled = false;
+      if (!(await unsent())[fire.auth.currentUser.uid]) { $("err").textContent = "Those changes were made with a different account. Sign in with that one."; $("err").hidden = false; return; }
+      done(false);
+    };
+  });
+  return Promise.race([signedIn, pressed.then(() => confirm(`Delete ${waiting} that ${n === 1 ? "was" : "were"} never sent? This can't be undone.`) || askSignIn(n))]);
+}
+
+async function clearDevice() {
+  const { f, u, db, auth } = fire;
+  appKeys().forEach(k => localStorage.removeItem(k));
+  await u.signOut(auth);
+  await f.terminate(db);
+  // An old tab that's still open can hold the saved copy open: say so, and carry on once it's closed
+  const slow = setTimeout(() => show({ title: "Close the old app's other tabs", text: "Another tab still has the old app open. Close it and this page will finish by itself." }), 4000);
+  try { await f.clearIndexedDbPersistence(db); } finally { clearTimeout(slow); }
+  firebaseKeys().forEach(k => localStorage.removeItem(k));
+  // The browser may keep its own copy of the other old pages for some minutes: replace those with this one
+  await Promise.allSettled(["/health-tracker/", "/vitruvius/", "/utilis/"].map(p => fetch(p, { cache: "reload", signal: AbortSignal.timeout(5000) })));
+  await sleep(300);
+  if (window.caches) for (const k of await caches.keys()) if (CACHE_STARTS.some(s => k.startsWith(s))) await caches.delete(k);
+  if (navigator.serviceWorker) for (const r of await navigator.serviceWorker.getRegistrations())
+    if (APP_FOLDERS.includes(new URL(r.scope).pathname)) await r.unregister();
+}
+
+async function run() {
+  if (!navigator.onLine) {
+    show({ title: "You're offline", text: "Connect to the internet and this page will finish the move. Nothing on this device has been deleted." });
+    await new Promise(r => addEventListener("online", r, { once: true }));
+    show({ title: "Checking this device…", text: "Keep this page open for a moment." });
+  }
+  fire = await startFirebase();
+  const hadAnything = !!fire.auth.currentUser || appKeys().length > 0 || total(await unsent()) > 0;
+
+  // Checked again after every step, in case another open tab adds something
+  let giveUp = false, draftSeen = "";
+  for (;;) {
+    const waiting = await unsent(), uid = fire.auth.currentUser?.uid;
+    if (total(waiting) && !giveUp) {
+      if (uid && waiting[uid]) await send(uid);
+      else giveUp = await askSignIn(total(waiting));
+      continue;
     }
-  </script>
+    const draft = draftText();
+    if (draft && draft !== draftSeen) {
+      const press = await show({ title: "You have an unfinished workout", draft, main: "Copy it", alt: "I have it. Clear this device",
+        text: "It was never finished, so it exists only here. Copy it or write it down, then enter it at the new address." });
+      if (press === "alt") draftSeen = draft;
+      else {
+        try { await navigator.clipboard.writeText(draft); } catch (e) { getSelection().selectAllChildren($("draft")); document.execCommand("copy"); }
+        const next = await show({ title: "Copied", draft, main: "Clear this device", alt: "Not yet", text: "Paste it somewhere safe, such as Notes. Then clear this device." });
+        if (next === "main") draftSeen = draft;
+      }
+      continue;
+    }
+    break;
+  }
+
+  show({ title: "Clearing this device…", text: "Keep this page open for a moment." });
+  await clearDevice();
+  document.body.classList.add("done");
+  show(hadAnything
+    ? { title: "This device is clear", tone: "good", text: (giveUp ? "" : "Nothing is waiting to be sent. ") + "You're signed out here. Carry on at the new address with the same email and password." }
+    : { title: "Nothing to move from here", tone: "good", text: "This device has nothing saved from the old app." });
+}
+
+run().catch(async e => {
+  console.error(e);
+  await show({ title: "This page couldn't finish", tone: "bad", main: "Try again",
+    text: "Close any other tabs with the old app open, then try again. Changes that haven't been sent are still on this device." });
+  location.reload();
+});
+</script>
 </body>
 </html>

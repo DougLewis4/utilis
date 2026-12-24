@@ -1,3 +1,6 @@
+> **Moved.** Utilis is now part of Vitruvius, at vitruvius.douglewis.io. This address only shows a "We've moved"
+> page, which sends unsent changes, signs the device out and clears it. The old app is at the tag `before-move`.
+
 # Utilis — weekly tasks
 
 Daily tasks and weekly goals, with a running percentage for the week. Works on phone and
